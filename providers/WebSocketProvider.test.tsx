@@ -244,3 +244,61 @@ test("a reachable server rejecting upgrades is reported once while slow retries 
   expect(TestSocket.instances).toHaveLength(8);
   expect(mockRetryExhaustion).toHaveBeenCalledTimes(1);
 });
+
+// TV performance ticket 06: Home rows stopped polling the server, so these
+// events are what keeps them fresh. Every Home row's query key starts with
+// "home"; Home.tv.test.tsx checks that invalidating it refetches each row.
+describe("server events refresh Home", () => {
+  const receive = (MessageType: string, Data: unknown) =>
+    act(async () => {
+      latestSocket().onmessage?.({
+        data: JSON.stringify({ MessageType, Data }),
+      });
+    });
+
+  const invalidatedKeys = () =>
+    mockQueryClient.invalidateQueries.mock.calls.map(
+      ([filters]) => filters.queryKey,
+    );
+
+  beforeEach(async () => {
+    mockNetwork = { ...mockNetwork, serverConnected: true };
+    await renderHook(useWebSocketContext, { wrapper });
+    await act(async () => latestSocket().open());
+  });
+
+  test("a library change refreshes every Home row once a scan settles", async () => {
+    await receive("LibraryChanged", { ItemsAdded: ["movie-1"] });
+    await receive("LibraryChanged", { ItemsUpdated: ["movie-2"] });
+    expect(invalidatedKeys()).toEqual([]);
+
+    await advance(1000);
+
+    expect(invalidatedKeys()).toContainEqual(["home"]);
+    expect(
+      invalidatedKeys().filter((key) => key.length === 1 && key[0] === "home"),
+    ).toHaveLength(1);
+  });
+
+  test("a library change with nothing in it refreshes nothing", async () => {
+    await receive("LibraryChanged", { ItemsAdded: [] });
+    await advance(1000);
+
+    expect(invalidatedKeys()).toEqual([]);
+  });
+
+  test("a user data change refreshes Continue Watching, Next Up and the hero", async () => {
+    await receive("UserDataChanged", { UserDataList: [{ ItemId: "movie-1" }] });
+    await advance(800);
+
+    expect(invalidatedKeys()).toEqual(
+      expect.arrayContaining([
+        ["home", "resumeItems"],
+        ["home", "nextUp-all"],
+        ["home", "continueAndNextUp"],
+        ["home", "heroItems"],
+      ]),
+    );
+    expect(invalidatedKeys()).not.toContainEqual(["home"]);
+  });
+});

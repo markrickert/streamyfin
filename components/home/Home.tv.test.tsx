@@ -98,7 +98,13 @@ jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
-jest.mock("expo-router", () => ({ useSegments: () => ["(auth)", "(tabs)"] }));
+// Home regaining focus is simulated by calling the latest focus effect.
+const mockUseFocusEffect = jest.fn();
+
+jest.mock("expo-router", () => ({
+  useSegments: () => ["(auth)", "(tabs)"],
+  useFocusEffect: (effect: () => void) => mockUseFocusEffect(effect),
+}));
 
 jest.mock(
   "react-native-mmkv",
@@ -124,10 +130,6 @@ jest.mock(
 const { tvItemActionModalMock } = jest.requireActual(
   "@/test-utils/tvItemActionModal",
 );
-
-jest.mock("@/hooks/useRefreshLibraryOnFocus", () => ({
-  useRefreshLibraryOnFocus: () => {},
-}));
 
 jest.mock("@/hooks/useRevalidatePlaybackProgressCache", () => ({
   useInvalidatePlaybackProgressCache: () => () => {},
@@ -208,15 +210,17 @@ const stubServer = () => {
   });
 };
 
+let queryClient: QueryClient;
+
 const Wrapper = ({ children }: { children: React.ReactNode }) => {
-  const [client] = useState(
-    () =>
-      new QueryClient({
-        defaultOptions: {
-          queries: { gcTime: Number.POSITIVE_INFINITY, retry: false },
-        },
-      }),
-  );
+  const [client] = useState(() => {
+    queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { gcTime: Number.POSITIVE_INFINITY, retry: false },
+      },
+    });
+    return queryClient;
+  });
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 };
 
@@ -482,6 +486,60 @@ describe("Home.tv behaviours", () => {
       );
     },
   );
+
+  /** The paths Home has requested, without their query strings. */
+  const requestedPaths = (since = 0) =>
+    new Set(
+      api.mock.history.get
+        .slice(since)
+        .map((request) => new URL(request.url!).pathname),
+    );
+
+  // TV performance ticket 06: with polling gone, these two refreshes are what
+  // keeps Home fresh. WebSocketProvider.test.tsx checks that a library change
+  // invalidates ["home"].
+  test("a library refresh refetches every Home row", async () => {
+    withSettings({ showHeroCarousel: true });
+
+    await render(<Home />, { wrapper: Wrapper });
+
+    await screen.findByText("Resume 0");
+
+    const firstLoad = requestedPaths();
+    const requestsBefore = api.mock.history.get.length;
+
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ["home"] });
+    });
+
+    expect(requestedPaths(requestsBefore)).toEqual(firstLoad);
+  });
+
+  test("Home regaining focus refetches every Home row", async () => {
+    withSettings({ showHeroCarousel: true });
+
+    await render(<Home />, { wrapper: Wrapper });
+
+    await screen.findByText("Resume 0");
+
+    const firstLoad = requestedPaths();
+    const focus = async () => {
+      await act(async () => {
+        mockUseFocusEffect.mock.lastCall?.[0]();
+      });
+    };
+    // The first focus is the mount, which already fetched; the refresh
+    // after it is throttled to one every 30 seconds.
+    await focus();
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(31_000);
+    });
+    const requestsBefore = api.mock.history.get.length;
+
+    await focus();
+
+    expect(requestedPaths(requestsBefore)).toEqual(firstLoad);
+  });
 
   // TV performance ticket 06: every Home row polled the server once a
   // minute, re-rendering its row and re-saving the query cache while idle.
