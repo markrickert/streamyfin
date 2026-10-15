@@ -65,6 +65,9 @@ jest.mock(
   () => jest.requireActual("@/test-utils/serverImage").serverImageModule,
 );
 
+// FlashList measures its layout natively; its own Jest setup gives it sizes.
+require("@shopify/flash-list/jestSetup");
+
 const PAGE_SIZE = 36;
 const PAGES = 10;
 const TOTAL = PAGE_SIZE * PAGES;

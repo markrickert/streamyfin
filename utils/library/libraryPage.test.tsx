@@ -1,6 +1,11 @@
 import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client/models";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react-native";
 import { getDefaultStore } from "jotai";
 import { useState } from "react";
 import type { makeApi } from "@/test-utils/jellyfinApi";
@@ -11,6 +16,21 @@ import { stubReactNative } from "@/test-utils/reactNative";
 // cards are real; the performance scenario is libraryPage.perf-test.tsx.
 
 const mockPush = jest.fn();
+// What the screen hands each focus guide. The real one turns destinations
+// into native view tags, which Jest views do not have.
+const mockGuideDestinations: unknown[][] = [];
+
+jest.mock("react-native/Libraries/Components/TV/TVFocusGuideView", () => {
+  const { View } = jest.requireActual("react-native");
+  return {
+    __esModule: true,
+    default: ({ destinations, ...props }: { destinations?: unknown[] }) => {
+      if (destinations) mockGuideDestinations.push(destinations);
+      return <View {...props} />;
+    },
+  };
+});
+
 jest.mock("@/utils/atoms/settings", () => ({
   TVTypographyScale: { Default: "default" },
   useSettings: () => ({
@@ -200,6 +220,7 @@ const artwork = (itemId: string) =>
 
 beforeEach(() => {
   mockPush.mockClear();
+  mockGuideDestinations.length = 0;
 });
 
 describe("TV library grid", () => {
@@ -245,5 +266,40 @@ describe("TV library grid", () => {
       pathname: "/(auth)/(tabs)/(libraries)/[libraryId]",
       params: { libraryId: "playlist-1" },
     });
+  });
+
+  // tvOS moves the focus only to what lies straight ahead, so pressing down
+  // from a toolbar button above the empty end of a short grid went nowhere.
+  test("a grid shorter than one row hands the focus from above to its last card", async () => {
+    stubServer(movies(2));
+    await render(<Page />, { wrapper: Wrapper });
+    await screen.findByText("Movie 1");
+
+    await waitFor(() =>
+      expect(mockGuideDestinations.at(-1)).toEqual([expect.anything()]),
+    );
+  });
+
+  // Every page the grid drew stayed mounted, so a library browsed deep kept
+  // thousands of cards and their artwork alive on an Apple TV HD.
+  test("keeps only the cards near the screen mounted after ten pages", async () => {
+    stubServer(movies(PAGE_SIZE * 10));
+    await render(<Page />, { wrapper: Wrapper });
+    await screen.findByText("Movie 0");
+
+    // Each scroll to the end asks for more until all ten pages are in.
+    await waitFor(
+      async () => {
+        await scrollToEnd();
+        expect(requestedPages()).toHaveLength(10);
+      },
+      { timeout: 5000 },
+    );
+    await screen.findByText(`Movie ${PAGE_SIZE * 10 - 1}`);
+
+    expect(requestedPages()).toHaveLength(10);
+    expect(screen.queryAllByText(/^Movie \d+$/).length).toBeLessThan(
+      PAGE_SIZE * 2,
+    );
   });
 });

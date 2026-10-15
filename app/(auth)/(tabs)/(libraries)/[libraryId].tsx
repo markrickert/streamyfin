@@ -34,7 +34,6 @@ import {
   BackHandler,
   FlatList,
   Platform,
-  ScrollView,
   TVFocusGuideView,
   useWindowDimensions,
   View,
@@ -59,6 +58,7 @@ import {
 import { TVFocusablePoster } from "@/components/tv";
 import { TVPosterCard } from "@/components/tv/TVPosterCard";
 import { useScaledTVPosterSizes } from "@/constants/TVPosterSizes";
+import { TV_GRID_LOAD_MORE_DISTANCE } from "@/constants/TVSizes";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import { TAB_HEIGHT } from "@/constants/Values";
 import useRouter from "@/hooks/useAppRouter";
@@ -129,6 +129,7 @@ import {
   isLibraryTabCountQueryKey,
   libraryTabUsesFilterBar,
 } from "@/utils/library/libraryTabs";
+import { scaleSize } from "@/utils/scaleSize";
 import { store } from "@/utils/store";
 
 /** Items per request of the grid; more load as the list is scrolled. */
@@ -138,6 +139,10 @@ const TV_HORIZONTAL_PADDING = 60;
 const _TV_SCALE_PADDING = 20;
 const TV_PLAYLIST_SQUARE_SIZE = 180;
 const OUTGOING_LIST_OPACITY = 0.4;
+
+/** Stands for the focus guide that ends a TV grid shorter than one row. */
+const TV_ROW_FILLER = { Id: "tv-row-filler" } as const;
+type TVGridEntry = BaseItemDto | typeof TV_ROW_FILLER;
 /**
  * The room between the phone list's header and its first row. The filter bar
  * brings it as its own padding; a tab without one has to leave it itself.
@@ -176,7 +181,7 @@ const Page = () => {
   const posterSizes = useScaledTVPosterSizes();
   const [api] = useAtom(apiAtom);
   const [user] = useAtom(userAtom);
-  const { width: screenWidth } = useWindowDimensions();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
 
   const [selectedGenres, setSelectedGenres] = useAtom(genreFilterAtom);
   const [selectedYears, setSelectedYears] = useAtom(yearFilterAtom);
@@ -755,7 +760,7 @@ const Page = () => {
   });
 
   const renderTVItem = useCallback(
-    (item: BaseItemDto) => {
+    (item: BaseItemDto, refSetter?: (ref: View | null) => void) => {
       const handlePress = () => {
         if (item.Type === "Playlist") {
           router.push({
@@ -787,6 +792,7 @@ const Page = () => {
             <TVFocusablePoster
               onPress={handlePress}
               onLongPress={() => showItemActions(item)}
+              refSetter={refSetter}
             >
               <View
                 style={{
@@ -829,6 +835,7 @@ const Page = () => {
           onPress={handlePress}
           onLongPress={() => showItemActions(item)}
           width={posterSizes.poster}
+          refSetter={refSetter}
         />
       );
     },
@@ -1366,6 +1373,49 @@ const Page = () => {
     isStarting,
   ]);
 
+  // TV grid columns: as many cards as fit the page width. Each column is the
+  // page width over the column count and the card sits in its middle, so
+  // every card keeps its own width whatever the window.
+  const tvGridWidth = screenWidth - 2 * (insets.left + TV_HORIZONTAL_PADDING);
+  const tvCardWidth = Math.max(posterSizes.poster, TV_PLAYLIST_SQUARE_SIZE);
+  const tvColumns = Math.max(
+    1,
+    Math.floor((tvGridWidth + TV_ITEM_GAP) / (tvCardWidth + TV_ITEM_GAP)),
+  );
+  // A grid shorter than one row leaves the end of that row empty, and tvOS
+  // only moves the focus to what lies straight ahead: pressing down from a
+  // toolbar button above the empty part would go nowhere. A focus guide fills
+  // it and hands the focus to the last card. A full first row needs none.
+  const tvGridIsShort = flatData.length > 0 && flatData.length < tvColumns;
+  const [tvLastCard, setTVLastCard] = useState<View | null>(null);
+  const tvGridData = useMemo<TVGridEntry[]>(
+    () => (tvGridIsShort ? [...flatData, TV_ROW_FILLER] : flatData),
+    [flatData, tvGridIsShort],
+  );
+  const renderTVGridEntry = useCallback(
+    ({ item, index }: { item: TVGridEntry; index: number }) => {
+      if (item === TV_ROW_FILLER) {
+        return (
+          <TVFocusGuideView
+            destinations={tvLastCard ? [tvLastCard] : []}
+            style={{ flex: 1, minHeight: TV_PLAYLIST_SQUARE_SIZE }}
+          />
+        );
+      }
+      const isLastCardOfShortGrid =
+        tvGridIsShort && index === flatData.length - 1;
+      return (
+        <View style={{ alignItems: "center", paddingBottom: TV_ITEM_GAP }}>
+          {renderTVItem(
+            item,
+            isLastCardOfShortGrid ? setTVLastCard : undefined,
+          )}
+        </View>
+      );
+    },
+    [renderTVItem, tvGridIsShort, flatData.length, tvLastCard],
+  );
+
   // With tabs the header stays mounted while a tab loads: replacing the whole
   // screen would drop the TV focus held by the tab that was just pressed. On
   // TV it stays mounted in any case: a filter picked in a sheet reloads the
@@ -1526,84 +1576,80 @@ const Page = () => {
     },
   ];
 
-  // TV return: one toolbar row, then the posters
+  // TV return: one toolbar row, then the posters. Only the posters near the
+  // screen are mounted, so a library browsed thousands of titles deep costs
+  // what its first screen does.
   return (
-    <ScrollView
-      style={{ flex: 1 }}
+    <FlashList
+      data={tvGridData}
+      renderItem={renderTVGridEntry}
+      keyExtractor={(item) => item.Id!}
+      numColumns={tvColumns}
+      extraData={tvLastCard}
+      overrideItemLayout={(layout, item) => {
+        if (item === TV_ROW_FILLER) layout.span = tvColumns - flatData.length;
+      }}
+      // A ScrollView keeps its offset when the list under it changes, the way
+      // the grid did before; anchoring to the first visible card would not.
+      maintainVisibleContentPosition={{ disabled: true }}
+      style={{ flex: 1, opacity: isJumpLanding ? OUTGOING_LIST_OPACITY : 1 }}
       contentContainerStyle={{
         paddingTop: insets.top + 100,
         paddingBottom: insets.bottom + 60,
         paddingHorizontal: insets.left + TV_HORIZONTAL_PADDING,
       }}
-      onScroll={({ nativeEvent }) => {
-        // Load more when near bottom
-        const { layoutMeasurement, contentOffset, contentSize } = nativeEvent;
-        const isNearBottom =
-          layoutMeasurement.height + contentOffset.y >=
-          contentSize.height - 500;
-        if (isNearBottom && hasNextPage && !isFetching) {
+      onEndReached={() => {
+        if (hasNextPage && !isFetching) {
           fetchNextPage();
         }
       }}
-      scrollEventThrottle={400}
-    >
-      <TVLibraryToolbar
-        title={library?.Name ?? ""}
-        tabs={
-          hasTabs ? (
-            <TVLibraryTabs
-              tabs={tabs}
-              activeTab={activeTab}
-              onSelect={setActiveTab}
-            />
-          ) : undefined
-        }
-        actions={tvActions}
-        actionsHidden={!hasFilterBar}
-        focusRequest={tvFocusRequest}
-        summary={tvActiveFilters
-          .map((group) => `${group.label}: ${group.summary}`)
-          .join("  ·  ")}
-      />
-
-      {/* Grid with flexWrap */}
-      {isLoading ? null : flatData.length === 0 ? (
-        <View
-          style={{
-            flex: 1,
-            justifyContent: "center",
-            alignItems: "center",
-            paddingTop: 100,
-          }}
-        >
-          <Text style={{ fontSize: typography.body, color: "#737373" }}>
-            {t("library.no_results")}
-          </Text>
-        </View>
-      ) : (
-        // A focus guide as wide as the page: tvOS only moves the focus to what
-        // lies straight ahead, and a short grid is narrower than the toolbar.
-        <TVFocusGuideView
-          autoFocus
-          style={{
-            flexDirection: "row",
-            flexWrap: "wrap",
-            justifyContent: "center",
-            gap: TV_ITEM_GAP,
-            opacity: isJumpLanding ? OUTGOING_LIST_OPACITY : 1,
-          }}
-        >
-          {flatData.map((item) => renderTVItem(item))}
-        </TVFocusGuideView>
-      )}
-
-      {/* Loading indicator */}
-      {isFetching && (
-        <View style={{ paddingVertical: 20 }}>
-          <Loader />
-        </View>
-      )}
-    </ScrollView>
+      onEndReachedThreshold={
+        scaleSize(TV_GRID_LOAD_MORE_DISTANCE) / Math.max(1, screenHeight)
+      }
+      ListHeaderComponent={
+        <TVLibraryToolbar
+          title={library?.Name ?? ""}
+          tabs={
+            hasTabs ? (
+              <TVLibraryTabs
+                tabs={tabs}
+                activeTab={activeTab}
+                onSelect={setActiveTab}
+              />
+            ) : undefined
+          }
+          actions={tvActions}
+          actionsHidden={!hasFilterBar}
+          focusRequest={tvFocusRequest}
+          summary={tvActiveFilters
+            .map((group) => `${group.label}: ${group.summary}`)
+            .join("  ·  ")}
+        />
+      }
+      ListEmptyComponent={
+        isLoading ? null : (
+          <View
+            style={{
+              flex: 1,
+              justifyContent: "center",
+              alignItems: "center",
+              paddingTop: 100,
+            }}
+          >
+            <Text style={{ fontSize: typography.body, color: "#737373" }}>
+              {t("library.no_results")}
+            </Text>
+          </View>
+        )
+      }
+      ListFooterComponent={
+        isFetching ? (
+          <View style={{ paddingVertical: 20 }}>
+            <Loader />
+          </View>
+        ) : null
+      }
+    />
   );
 };
 
