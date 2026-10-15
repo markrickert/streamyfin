@@ -1,10 +1,23 @@
 import type { DehydrateOptions } from "@tanstack/react-query";
 import type { Persister } from "@tanstack/react-query-persist-client";
+import {
+  PERSISTED_QUERY_FAMILIES,
+  PERSISTED_QUERY_FAMILY_PREFIXES,
+} from "@/constants/QueryPersistence";
+
+const isPersistedFamily = (family: unknown) =>
+  typeof family === "string" &&
+  (PERSISTED_QUERY_FAMILIES.includes(family) ||
+    PERSISTED_QUERY_FAMILY_PREFIXES.some((prefix) =>
+      family.startsWith(prefix),
+    ));
 
 /** What the query cache writes to disk. */
 export const queryDehydrateOptions: DehydrateOptions = {
   shouldDehydrateQuery: (query) =>
-    query.state.status === "success" && query.options.gcTime !== 0,
+    query.state.status === "success" &&
+    query.options.gcTime !== 0 &&
+    isPersistedFamily(query.queryKey[0]),
   // TanStack persists paused mutations by default, the ones started while
   // offline. A restored mutation only gets its mutationFn back from
   // setMutationDefaults, which the app never calls, so resuming one after a

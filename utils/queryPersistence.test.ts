@@ -145,26 +145,28 @@ describe("queryDehydrateOptions", () => {
 
   test("a successful query is persisted", () => {
     const client = newClient();
-    client.setQueryData(["item", "1"], { Name: "Alien" });
+    client.setQueryData(["music-album", "1"], { Name: "Alien" });
 
     expect(
       dehydrate(client, queryDehydrateOptions).queries.map(
         (query) => query.queryKey,
       ),
-    ).toEqual([["item", "1"]]);
+    ).toEqual([["music-album", "1"]]);
   });
 
   test("a query that opted out with gcTime 0 is not persisted", async () => {
     const client = newClient();
     // Mounted like a useQuery, or a gcTime of 0 collects it before the check.
     const unsubscribe = new QueryObserver(client, {
-      queryKey: ["stream-url"],
+      queryKey: ["music-album", "stream-url"],
       queryFn: async () => "https://example.com/stream",
       gcTime: 0,
     }).subscribe(() => {});
     await flush();
 
-    expect(client.getQueryState(["stream-url"])?.status).toBe("success");
+    expect(client.getQueryState(["music-album", "stream-url"])?.status).toBe(
+      "success",
+    );
     expect(dehydrate(client, queryDehydrateOptions).queries).toEqual([]);
     unsubscribe();
   });
@@ -173,17 +175,98 @@ describe("queryDehydrateOptions", () => {
     const client = newClient();
     await client
       .fetchQuery({
-        queryKey: ["failed"],
+        queryKey: ["music-album", "failed"],
         queryFn: async () => {
           throw new Error("boom");
         },
       })
       .catch(() => {});
-    new QueryObserver(client, { queryKey: ["not-loaded"], enabled: false });
+    new QueryObserver(client, {
+      queryKey: ["music-album", "not-loaded"],
+      enabled: false,
+    });
 
-    expect(client.getQueryState(["failed"])?.status).toBe("error");
-    expect(client.getQueryState(["not-loaded"])?.status).toBe("pending");
+    expect(client.getQueryState(["music-album", "failed"])?.status).toBe(
+      "error",
+    );
+    expect(client.getQueryState(["music-album", "not-loaded"])?.status).toBe(
+      "pending",
+    );
     expect(dehydrate(client, queryDehydrateOptions).queries).toEqual([]);
+  });
+});
+
+// TV performance ticket 06: every successful query was written to disk, full
+// item objects for every library page and item page browsed, and the whole
+// cache was serialised on the JS thread at each save. Only what the next
+// launch and offline music browsing read back is kept.
+describe("which queries are persisted", () => {
+  const persistedKeys = (client: QueryClient) =>
+    dehydrate(client, queryDehydrateOptions).queries.map(
+      (query) => query.queryKey,
+    );
+
+  test.each([
+    [
+      "a Home row, shown at launch before it refetches",
+      ["home", "resumeItems"],
+    ],
+    ["a custom Home section", ["home", "custom", "0", "Kids"]],
+    ["the libraries list", ["user-views", "user-1"]],
+    ["the user's media preferences", ["authUser"]],
+    ["the server's info", ["jellyfin", "serverInfo"]],
+    ["a music album, browsed offline", ["music-album", "album-1", "user-1"]],
+    ["a music album's tracks", ["music-album-tracks", "album-1", "user-1"]],
+    ["a music playlist", ["music-playlist", "playlist-1"]],
+    ["the music playlists", ["music-playlists", "user-1"]],
+    ["a music artist", ["music-artist", "artist-1"]],
+    ["a playlist's download status", ["playlist-tracks-status", "playlist-1"]],
+  ])("keeps %s", (_, queryKey) => {
+    const client = newClient();
+    client.setQueryData(queryKey, { Items: [] });
+
+    expect(persistedKeys(client)).toEqual([queryKey]);
+  });
+
+  test.each([
+    ["a library grid, the largest", ["library-items", "movies"]],
+    ["an item page", ["item", "item-1", []]],
+    ["a series page", ["series", "series-1", false, 0]],
+    ["search results", ["search", "alien"]],
+    ["Seerr", ["seerr", "discover"]],
+    ["Streamystats", ["streamystats", "recommendations", "Movie"]],
+    ["Live TV", ["livetv", "programs"]],
+    ["a query keyed by something other than a name", [{ id: 1 }]],
+  ])("drops %s", (_, queryKey) => {
+    const client = newClient();
+    client.setQueryData(queryKey, { Items: [] });
+
+    expect(persistedKeys(client)).toEqual([]);
+  });
+
+  test("a relaunch restores Home and the music browsed, and nothing else", async () => {
+    const disk = newDisk();
+    const before = newClient();
+    before.setQueryData(["home", "resumeItems"], { Items: ["resume-1"] });
+    before.setQueryData(["user-views", "user-1"], [{ Id: "music" }]);
+    before.setQueryData(["music-album", "album-1", "user-1"], {
+      Id: "album-1",
+    });
+    before.setQueryData(["item", "item-1"], { Id: "item-1" });
+    await quit(before, disk, queryDehydrateOptions);
+
+    const after = await relaunch(disk);
+
+    expect(after.getQueryData(["home", "resumeItems"])).toEqual({
+      Items: ["resume-1"],
+    });
+    expect(after.getQueryData(["user-views", "user-1"])).toEqual([
+      { Id: "music" },
+    ]);
+    expect(after.getQueryData(["music-album", "album-1", "user-1"])).toEqual({
+      Id: "album-1",
+    });
+    expect(after.getQueryData(["item", "item-1"])).toBeUndefined();
   });
 });
 
@@ -196,7 +279,7 @@ describe("withoutPersistedMutations", () => {
   const cacheWrittenBy0550 = async () => {
     const disk = newDisk();
     const client = newClient();
-    client.setQueryData(["item", "1"], { Name: "Alien" });
+    client.setQueryData(["home", "resumeItems"], { Name: "Alien" });
     mutateWhileOffline(client);
     await flush();
     await quit(client, disk, releasedDehydrateOptions);
@@ -216,7 +299,9 @@ describe("withoutPersistedMutations", () => {
   test("the queries in that cache are still restored", async () => {
     const client = await relaunch(await cacheWrittenBy0550());
 
-    expect(client.getQueryData(["item", "1"])).toEqual({ Name: "Alien" });
+    expect(client.getQueryData(["home", "resumeItems"])).toEqual({
+      Name: "Alien",
+    });
   });
 
   test("saving and clearing still reach a persister that keeps its methods on a prototype", async () => {
@@ -235,7 +320,7 @@ describe("withoutPersistedMutations", () => {
     const memory = new MemoryPersister();
     const persister = withoutPersistedMutations(memory);
     const client = newClient();
-    client.setQueryData(["item", "1"], { Name: "Alien" });
+    client.setQueryData(["home", "resumeItems"], { Name: "Alien" });
 
     await persistQueryClientSave({
       queryClient: client,
