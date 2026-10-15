@@ -13,9 +13,16 @@ import {
 } from "@jellyfin/sdk/lib/utils/api";
 import { type QueryFunction, useQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, ScrollView, View } from "react-native";
+import {
+  ActivityIndicator,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  ScrollView,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/Button";
 import { Text } from "@/components/common/Text";
@@ -28,6 +35,10 @@ import {
   type TVHomeBackdropRef,
 } from "@/components/home/TVHomeBackdrop";
 import { Loader } from "@/components/Loader";
+import {
+  TV_HOME_INITIAL_ROWS,
+  TV_HOME_ROW_MOUNT_DISTANCE,
+} from "@/constants/TVSizes";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import { UPCOMING_HOME_PAGE_SIZE } from "@/constants/Upcoming";
 import useRouter from "@/hooks/useAppRouter";
@@ -494,6 +505,49 @@ export const Home = () => {
   }, []);
   const onItemFocus = isBackdropVisible ? handleItemFocus : undefined;
 
+  // Rows below the screen mount, and start their requests, only when the
+  // screen scrolls within TV_HOME_ROW_MOUNT_DISTANCE of the last mounted one.
+  // Each new row changes the rows' layout, which checks again, so mounting
+  // carries on until a screen's worth below the view is filled.
+  const [mountedRowCount, setMountedRowCount] = useState(TV_HOME_INITIAL_ROWS);
+  const scrollBottomRef = useRef(0);
+  const rowsBottomRef = useRef(0);
+  const mountNextRowIfNear = useCallback(() => {
+    if (
+      scrollBottomRef.current + scaleSize(TV_HOME_ROW_MOUNT_DISTANCE) >=
+      rowsBottomRef.current
+    ) {
+      setMountedRowCount((count) =>
+        Math.min(count + 1, renderedSections.length),
+      );
+    }
+  }, [renderedSections.length]);
+  const handleScroll = useCallback(
+    ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+      scrollBottomRef.current =
+        nativeEvent.contentOffset.y + nativeEvent.layoutMeasurement.height;
+      mountNextRowIfNear();
+    },
+    [mountNextRowIfNear],
+  );
+  const handleScrollViewLayout = useCallback(
+    ({ nativeEvent }: LayoutChangeEvent) => {
+      scrollBottomRef.current = Math.max(
+        scrollBottomRef.current,
+        nativeEvent.layout.height,
+      );
+      mountNextRowIfNear();
+    },
+    [mountNextRowIfNear],
+  );
+  const handleRowsLayout = useCallback(
+    ({ nativeEvent }: LayoutChangeEvent) => {
+      rowsBottomRef.current = nativeEvent.layout.y + nativeEvent.layout.height;
+      mountNextRowIfNear();
+    },
+    [mountNextRowIfNear],
+  );
+
   if (!isConnected || serverConnected !== true) {
     let title = "";
     let subtitle = "";
@@ -609,6 +663,9 @@ export const Home = () => {
         ref={scrollRef}
         nestedScrollEnabled
         showsVerticalScrollIndicator={false}
+        onLayout={handleScrollViewLayout}
+        onScroll={handleScroll}
+        scrollEventThrottle={100}
         contentContainerStyle={{
           paddingTop: showHero ? 0 : insets.top + TOP_PADDING,
           paddingBottom: insets.bottom + 60,
@@ -620,13 +677,15 @@ export const Home = () => {
         )}
 
         <View
+          testID='tv-home-rows'
+          onLayout={handleRowsLayout}
           style={{
             gap: SECTION_GAP,
             paddingTop: showHero ? SECTION_GAP : 0,
           }}
         >
           {/* Skip first section (Continue Watching) when hero is shown since hero displays that content */}
-          {renderedSections.map((section, index) => {
+          {renderedSections.slice(0, mountedRowCount).map((section, index) => {
             // Render Streamystats sections after Recently Added sections
             // For default sections: place after Recently Added, before Suggested Movies (if present)
             // For custom sections: place at the very end

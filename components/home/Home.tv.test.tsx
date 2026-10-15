@@ -8,10 +8,12 @@ import {
   CARD_IMAGE_WIDTH_STEP_PX,
   MAX_CARD_IMAGE_WIDTH_PX,
 } from "@/constants/Images";
+import { TV_HOME_ROW_MOUNT_DISTANCE } from "@/constants/TVSizes";
 import { apiAtom } from "@/providers/JellyfinProvider";
 import type { makeApi } from "@/test-utils/jellyfinApi";
 import { SortByOption, SortOrderOption } from "@/utils/atoms/filters";
 import type { Home as HomeLayout } from "@/utils/atoms/settings";
+import { scaleSize } from "@/utils/scaleSize";
 import { Home } from "./Home.tv";
 
 // The TV Home screen's behaviour, pinned before its re-renders were isolated
@@ -233,6 +235,44 @@ const Wrapper = ({ children }: { children: React.ReactNode }) => {
 const card = (itemId: string) =>
   screen.getByTestId(new RegExp(`/Items/${itemId}/Images/(?!Backdrop)`));
 
+/**
+ * Lays Home out as a TV would: the rows this tall, the screen this tall and
+ * scrolled this far. Jest has no layout, so Home sees only what this reports.
+ */
+const layOut = async ({
+  rowsHeight,
+  screenHeight = 1080,
+  scrolledTo = 0,
+}: {
+  rowsHeight: number;
+  screenHeight?: number;
+  scrolledTo?: number;
+}) => {
+  const rows = screen.getByTestId("tv-home-rows");
+  const list = rows.parent!.parent!;
+  await act(async () => {
+    fireEvent(rows, "layout", {
+      nativeEvent: { layout: { y: 0, height: rowsHeight } },
+    });
+    fireEvent(list, "layout", {
+      nativeEvent: { layout: { y: 0, height: screenHeight } },
+    });
+    fireEvent.scroll(list, {
+      nativeEvent: {
+        contentOffset: { y: scrolledTo },
+        layoutMeasurement: { height: screenHeight },
+      },
+    });
+  });
+};
+
+/** Scrolls far enough, often enough, that every Home row mounts. */
+const mountAllRows = async () => {
+  for (let row = 0; row < 10; row++) {
+    await layOut({ rowsHeight: 0 });
+  }
+};
+
 const withSettings = (overrides: Partial<HomeSettings>) => {
   mockSettings = { ...defaultSettings, ...overrides };
 };
@@ -350,6 +390,9 @@ describe("Home.tv behaviours", () => {
     });
 
     await render(<Home />, { wrapper: Wrapper });
+
+    await screen.findByText("Resume 0");
+    await mountAllRows();
 
     // Wait for Recently Added rows to appear
     await screen.findByText("home.recently_added_in:Movies");
@@ -539,6 +582,33 @@ describe("Home.tv behaviours", () => {
     await focus();
 
     expect(requestedPaths(requestsBefore)).toEqual(firstLoad);
+  });
+
+  // TV performance ticket 06: every row mounted and fetched at once, however
+  // far below the screen it was.
+  test("rows below the screen send no request until the screen scrolls near them", async () => {
+    withSettings({ showHeroCarousel: false });
+
+    await render(<Home />, { wrapper: Wrapper });
+
+    await screen.findByText("Resume 0");
+    const showsRequested = () =>
+      api.mock.history.get.some(
+        (request) =>
+          request.url!.includes("/Items/Latest") &&
+          request.url!.includes("parentId=shows"),
+      );
+
+    // The end of the rows is just past the mount distance below the screen.
+    const rowsHeight = 1080 + scaleSize(TV_HOME_ROW_MOUNT_DISTANCE) + 100;
+    await layOut({ rowsHeight });
+    expect(showsRequested()).toBe(false);
+    expect(screen.queryByText("home.recently_added_in:Shows")).toBeNull();
+
+    // Scrolled until it is within the distance.
+    await layOut({ rowsHeight, scrolledTo: 200 });
+    expect(await screen.findByText("LatestShow 0")).toBeTruthy();
+    expect(showsRequested()).toBe(true);
   });
 
   // TV performance ticket 06: every Home row polled the server once a

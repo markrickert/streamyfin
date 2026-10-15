@@ -35,6 +35,20 @@ export const TVPosterSizes = {
 export const TV_GRID_LOAD_MORE_DISTANCE = 600;
 
 /**
+ * Home rows mounted before any layout is known: the hero and about one
+ * screen of rows. Rows past them mount, and start their requests, as the
+ * screen scrolls toward them.
+ */
+export const TV_HOME_INITIAL_ROWS = 3;
+
+/**
+ * How far below the screen, in points at 1080p, the next Home row mounts.
+ * One screen ahead, so the row under focus is always mounted before the
+ * remote can reach it: focus can only move to a row that exists.
+ */
+export const TV_HOME_ROW_MOUNT_DISTANCE = 1080;
+
+/**
  * Base gap/spacing values in pixels.
  */
 export const TVGaps = {
