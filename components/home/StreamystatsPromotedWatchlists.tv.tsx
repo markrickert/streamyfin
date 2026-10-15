@@ -91,7 +91,6 @@ const WatchlistSection: React.FC<WatchlistSectionProps> = ({
       Boolean(api?.accessToken) &&
       Boolean(user?.Id),
     staleTime: 60 * 1000,
-    refetchInterval: 60 * 1000,
     refetchOnWindowFocus: false,
   });
 
@@ -297,7 +296,6 @@ export const StreamystatsPromotedWatchlists: React.FC<
       Boolean(jellyfinServerId) &&
       Boolean(user?.Id),
     staleTime: 60 * 1000,
-    refetchInterval: 60 * 1000,
     refetchOnWindowFocus: false,
   });
 

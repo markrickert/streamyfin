@@ -482,4 +482,23 @@ describe("Home.tv behaviours", () => {
       );
     },
   );
+
+  // TV performance ticket 06: every Home row polled the server once a
+  // minute, re-rendering its row and re-saving the query cache while idle.
+  // Freshness comes from WebSocket events and the refresh on regaining focus.
+  test("an idle Home sends no requests across several former polling intervals", async () => {
+    withSettings({ showHeroCarousel: true });
+
+    await render(<Home />, { wrapper: Wrapper });
+
+    await screen.findByText("Resume 0");
+
+    const requestsBefore = api.mock.history.get.length;
+
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(5 * 60 * 1000);
+    });
+
+    expect(api.mock.history.get.length).toBe(requestsBefore);
+  });
 });

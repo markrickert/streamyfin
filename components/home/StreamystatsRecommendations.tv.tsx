@@ -105,7 +105,6 @@ export const StreamystatsRecommendations: React.FC<Props> = ({
       Boolean(jellyfinServerId) &&
       Boolean(user?.Id),
     staleTime: 60 * 1000,
-    refetchInterval: 60 * 1000,
     refetchOnWindowFocus: false,
   });
 
@@ -138,7 +137,6 @@ export const StreamystatsRecommendations: React.FC<Props> = ({
     enabled:
       Boolean(recommendationIds?.length) && Boolean(api) && Boolean(user?.Id),
     staleTime: 60 * 1000,
-    refetchInterval: 60 * 1000,
     refetchOnWindowFocus: false,
   });
 
