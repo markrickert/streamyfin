@@ -45,6 +45,9 @@ match skips them, so `bun run test:unit` never runs them.
   same doubles the unit specs use (`test-utils/`).
 - Answer requests through the Jellyfin API double (`makeApi`) and give each run a fresh
   `QueryClient`, so every run starts from the same cold cache.
+- Fire events where the remote would: inside the pressable. A TV card's title is drawn
+  outside it, and an event fired at the title skips the card's own focus state (learned
+  fact `tv-card-title-outside-pressable`).
 - Use fake timers with `doNotFake: ["performance"]`. React reads its render durations from
   `performance.now`, and faking it reads every duration as zero.
 - Give a scenario that loads many pages its own Jest timeout. Reassure runs it eleven times.
