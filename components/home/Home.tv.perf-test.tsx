@@ -72,9 +72,12 @@ jest.mock("@/components/common/TouchableItemRouter", () => ({
   getItemNavigation: () => "/items/page",
 }));
 jest.mock("@/hooks/useAppRouter", () => () => ({ push: () => {} }));
-jest.mock("@/hooks/useTVItemActionModal", () => ({
-  useTVItemActionModal: () => ({ showItemActions: () => {} }),
-}));
+jest.mock(
+  "@/hooks/useTVItemActionModal",
+  () =>
+    jest.requireActual("@/test-utils/tvItemActionModal")
+      .tvItemActionModalModule,
+);
 // Navigation focus listeners, the downloads behind cache invalidation and the
 // hidden library migration: none of them runs on a focus move.
 jest.mock("@/hooks/useRefreshLibraryOnFocus", () => ({
@@ -93,15 +96,10 @@ jest.mock("@/utils/tvDiscovery/sync", () => ({
 // Decoding happens in native code, which this measurement cannot see; the
 // element stays so its renders are counted, named after the URL it loads so a
 // hero card, which draws no text, can be found by its artwork.
-jest.mock("@/components/common/ServerImage", () => {
-  const { View } = jest.requireActual("react-native");
-  return {
-    Image: (props: { source?: { uri?: string } }) => (
-      <View testID={`image ${props.source?.uri}`} {...props} />
-    ),
-    prefetchServerImage: async () => true,
-  };
-});
+jest.mock(
+  "@/components/common/ServerImage",
+  () => jest.requireActual("@/test-utils/serverImage").serverImageModule,
+);
 
 const api = getDefaultStore().get(apiAtom) as ReturnType<typeof makeApi>;
 
@@ -158,34 +156,33 @@ const Wrapper = ({ children }: { children: React.ReactNode }) => {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 };
 
-type Card = ReturnType<typeof screen.getByText>;
+type Card = ReturnType<typeof screen.getByTestId>;
 
-/** Moves focus onto each card in turn, as the remote would. */
+/**
+ * Moves focus onto each card in turn, as the remote would: the card it leaves
+ * blurs, the next one focuses. Events go to a card's artwork, which sits
+ * inside its pressable; a title is drawn outside it, below the poster.
+ */
 const focusAlong = async (cards: (() => Card)[]) => {
+  let previous: Card | undefined;
   for (const card of cards) {
-    await fireEvent(card(), "focus");
+    const next = card();
+    if (previous) await fireEvent(previous, "blur");
+    await fireEvent(next, "focus");
     await act(async () => {
       jest.advanceTimersByTime(BACKDROP_DEBOUNCE_MS);
     });
+    previous = next;
   }
 };
 
-/** The first `count` row cards of a row, found by their titles. */
-const along = (prefix: string, count: number) =>
-  Array.from(
-    { length: count },
-    (_, index) => () => screen.getAllByText(`${prefix} ${index}`)[0],
-  );
+/** A card's artwork, by the id of its item; the backdrop is left out. */
+const artwork = (itemId: string) => () =>
+  screen.getByTestId(new RegExp(`/Items/${itemId}/Images/(?!Backdrop)`));
 
-/** The first `count` hero cards, found by their artwork (not the backdrop). */
-const heroCards = (count: number) =>
-  Array.from(
-    { length: count },
-    (_, index) => () =>
-      screen.getByTestId(
-        new RegExp(`/Items/Resume-${index}/Images/(?!Backdrop)`),
-      ),
-  );
+/** The first `count` cards of a row, or of the hero. */
+const along = (prefix: string, count: number) =>
+  Array.from({ length: count }, (_, index) => artwork(`${prefix}-${index}`));
 
 const withSettings = (overrides: Partial<HomeSettings>) => {
   mockSettings = { ...defaultSettings, ...overrides };
@@ -209,7 +206,7 @@ describe("TV Home", () => {
       wrapper: Wrapper,
       scenario: async () => {
         await screen.findAllByText("LatestMovie 0");
-        await focusAlong(heroCards(3));
+        await focusAlong(along("Resume", 3));
         await focusAlong(along("LatestMovie", 4));
         await focusAlong(along("LatestShow", 4));
       },
