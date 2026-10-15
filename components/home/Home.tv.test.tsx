@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { getDefaultStore } from "jotai";
 import { useState } from "react";
+import { StyleSheet } from "react-native";
 import { prefetchServerImage } from "@/components/common/ServerImage";
 import { apiAtom } from "@/providers/JellyfinProvider";
 import type { makeApi } from "@/test-utils/jellyfinApi";
@@ -370,6 +371,34 @@ describe("Home.tv behaviours", () => {
       /\/Items\/NextUp-0\/Images\/Primary.*tag=tag-NextUp-0/,
     );
     expect(episodeImage).toBeTruthy();
+  });
+
+  // TV performance ticket 04: the glow was a shadow on a view without a
+  // background, which iOS can only draw in an offscreen pass, on every
+  // focus animation. With an opaque, rounded background React Native gives
+  // the layer a shadow path instead.
+  test("a focused poster's glow sits on an opaque, rounded layer", async () => {
+    withSettings({ showHeroCarousel: false });
+
+    await render(<Home />, { wrapper: Wrapper });
+
+    await screen.findByText("Resume 0");
+    await act(async () => {
+      fireEvent(card("Resume-0"), "focus");
+    });
+
+    type Node = ReturnType<typeof screen.toJSON>;
+    const glowStyles = (node: Node | string): any[] => {
+      if (!node || typeof node === "string") return [];
+      if (Array.isArray(node)) return node.flatMap(glowStyles);
+      const style = StyleSheet.flatten(node.props.style);
+      const own = style?.shadowOpacity > 0 ? [style] : [];
+      return [...own, ...(node.children ?? []).flatMap(glowStyles)];
+    };
+    const glows = glowStyles(screen.toJSON());
+    expect(glows).toHaveLength(1);
+    expect(glows[0].backgroundColor).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(glows[0].borderRadius).toBeGreaterThan(0);
   });
 
   test("a focus move re-renders only the card losing focus and the card gaining it", async () => {

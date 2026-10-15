@@ -672,6 +672,11 @@ const TVPosterCardComponent: React.FC<TVPosterCardProps> = ({
             shadowOffset: useGlass ? undefined : { width: 0, height: 0 },
             shadowOpacity: useGlass ? undefined : focused ? 0.3 : 0,
             shadowRadius: useGlass ? undefined : focused ? scaleSize(12) : 0,
+            // An opaque background with the card's corner radius lets iOS
+            // derive the shadow's path; without one the glow is rendered
+            // offscreen from the content's alpha on every focus animation.
+            borderRadius: useGlass ? undefined : scaleSize(24),
+            backgroundColor: useGlass ? undefined : "#1a1a1a",
           }}
         >
           {renderPosterImage()}
