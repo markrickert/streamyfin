@@ -1,6 +1,6 @@
 import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client/models";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { getDefaultStore } from "jotai";
 import { useEffect, useState } from "react";
 import { measureRenders } from "reassure";
@@ -103,6 +103,9 @@ jest.mock("@/components/common/ServerImage", () => {
   };
 });
 
+// FlashList measures its layout natively; its own Jest setup gives it sizes.
+require("@shopify/flash-list/jestSetup");
+
 const PAGE_SIZE = 36;
 const PAGES = 10;
 const TOTAL = PAGE_SIZE * PAGES;
@@ -175,17 +178,27 @@ const Wrapper = ({ children }: { children: React.ReactNode }) => {
 
 /**
  * Scrolls to the bottom of what is loaded, which asks for the next page. The
- * event goes to a poster and reaches the grid's scroll view from there.
+ * event goes to the toolbar's title, which stays mounted while the posters
+ * scrolled past are not, and reaches the grid's scroll view from there.
  */
+let scrolledTo = 0;
 const scrollToEnd = async () => {
-  await fireEvent.scroll(screen.getByText("Movie 0"), {
+  // Further each time: the grid only looks for its end when the offset moves.
+  scrolledTo += 100_000;
+  await fireEvent.scroll(screen.getByText("Movies"), {
     nativeEvent: {
       layoutMeasurement: { height: 1080, width: 1920 },
-      contentOffset: { y: 100_000, x: 0 },
-      contentSize: { height: 100_000, width: 1920 },
+      contentOffset: { y: scrolledTo, x: 0 },
+      contentSize: { height: scrolledTo, width: 1920 },
     },
   });
 };
+
+/** How many item pages the grid has asked for. */
+const requestedPages = () =>
+  api.mock.history.get.filter((request) =>
+    new URL(request.url!).pathname.endsWith("/Items"),
+  ).length;
 
 beforeEach(() => stubServer());
 
@@ -195,10 +208,17 @@ describe("TV library grid", () => {
       wrapper: Wrapper,
       scenario: async () => {
         await screen.findByText("Movie 0");
-        for (let page = 1; page < PAGES; page++) {
-          await scrollToEnd();
-          await screen.findByText(`Movie ${page * PAGE_SIZE}`);
-        }
+        const before = requestedPages();
+        // A virtualized grid can ask for several pages on one scroll, a
+        // ScrollView asks for one: scroll until all ten are in either way.
+        await waitFor(
+          async () => {
+            await scrollToEnd();
+            expect(requestedPages() - before).toBe(PAGES - 1);
+          },
+          { timeout: 10_000 },
+        );
+        await screen.findByText(`Movie ${TOTAL - 1}`);
         await act(async () => {});
       },
     });
