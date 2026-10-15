@@ -212,477 +212,475 @@ const HeroCard: React.FC<HeroCardProps> = React.memo(
 // Debounce delay to prevent rapid backdrop changes when navigating fast
 const BACKDROP_DEBOUNCE_MS = 300;
 
-export const TVHeroCarousel: React.FC<TVHeroCarouselProps> = ({
-  items,
-  onItemFocus,
-  onItemLongPress,
-}) => {
-  const typography = useScaledTVTypography();
-  const sizes = useScaledTVSizes();
-  const api = useAtomValue(apiAtom);
-  const insets = useSafeAreaInsets();
-  const router = useRouter();
+export const TVHeroCarousel: React.FC<TVHeroCarouselProps> = React.memo(
+  ({ items, onItemFocus, onItemLongPress }) => {
+    const typography = useScaledTVTypography();
+    const sizes = useScaledTVSizes();
+    const api = useAtomValue(apiAtom);
+    const insets = useSafeAreaInsets();
+    const router = useRouter();
 
-  // Active item for featured display (debounced)
-  const [activeItem, setActiveItem] = useState<BaseItemDto | null>(
-    items[0] || null,
-  );
-  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    // Active item for featured display (debounced)
+    const [activeItem, setActiveItem] = useState<BaseItemDto | null>(
+      items[0] || null,
+    );
+    const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Cleanup debounce timer on unmount
-  useEffect(() => {
-    return () => {
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-      }
-    };
-  }, []);
-
-  // Crossfade animation state
-  const [activeLayer, setActiveLayer] = useState<0 | 1>(0);
-  const [layer0Url, setLayer0Url] = useState<string | null>(null);
-  const [layer1Url, setLayer1Url] = useState<string | null>(null);
-  const layer0Opacity = useRef(new Animated.Value(0)).current;
-  const layer1Opacity = useRef(new Animated.Value(0)).current;
-
-  // Get backdrop URL for active item
-  const backdropUrl = useMemo(() => {
-    if (!activeItem) return null;
-    return getBackdropUrl({
-      api,
-      item: activeItem,
-      quality: 90,
-      width: 1920,
-    });
-  }, [api, activeItem]);
-
-  // Get logo URL for active item
-  const logoUrl = useMemo(() => {
-    if (!activeItem) return null;
-    return getLogoImageUrlById({ api, item: activeItem });
-  }, [api, activeItem]);
-
-  // Crossfade effect for backdrop
-  useEffect(() => {
-    if (!backdropUrl) return;
-
-    let isCancelled = false;
-
-    const performCrossfade = async () => {
-      // Disk-only prefetch: backdrops are ~8MB decoded ARGB; keeping them
-      // out of the memory cache avoids bloat when the user cycles through
-      // hero items quickly.
-      try {
-        await prefetchServerImage(backdropUrl, api?.basePath, "disk");
-      } catch {
-        // Continue even if prefetch fails
-      }
-
-      if (isCancelled) return;
-
-      const incomingLayer = activeLayer === 0 ? 1 : 0;
-      const incomingOpacity =
-        incomingLayer === 0 ? layer0Opacity : layer1Opacity;
-      const outgoingOpacity =
-        incomingLayer === 0 ? layer1Opacity : layer0Opacity;
-
-      if (incomingLayer === 0) {
-        setLayer0Url(backdropUrl);
-      } else {
-        setLayer1Url(backdropUrl);
-      }
-
-      await new Promise((resolve) => setTimeout(resolve, 50));
-
-      if (isCancelled) return;
-
-      Animated.parallel([
-        Animated.timing(incomingOpacity, {
-          toValue: 1,
-          duration: 500,
-          easing: Easing.inOut(Easing.quad),
-          useNativeDriver: true,
-        }),
-        Animated.timing(outgoingOpacity, {
-          toValue: 0,
-          duration: 500,
-          easing: Easing.inOut(Easing.quad),
-          useNativeDriver: true,
-        }),
-      ]).start(() => {
-        if (!isCancelled) {
-          setActiveLayer(incomingLayer);
+    // Cleanup debounce timer on unmount
+    useEffect(() => {
+      return () => {
+        if (debounceTimerRef.current) {
+          clearTimeout(debounceTimerRef.current);
         }
+      };
+    }, []);
+
+    // Crossfade animation state
+    const [activeLayer, setActiveLayer] = useState<0 | 1>(0);
+    const [layer0Url, setLayer0Url] = useState<string | null>(null);
+    const [layer1Url, setLayer1Url] = useState<string | null>(null);
+    const layer0Opacity = useRef(new Animated.Value(0)).current;
+    const layer1Opacity = useRef(new Animated.Value(0)).current;
+
+    // Get backdrop URL for active item
+    const backdropUrl = useMemo(() => {
+      if (!activeItem) return null;
+      return getBackdropUrl({
+        api,
+        item: activeItem,
+        quality: 90,
+        width: 1920,
       });
-    };
+    }, [api, activeItem]);
 
-    performCrossfade();
+    // Get logo URL for active item
+    const logoUrl = useMemo(() => {
+      if (!activeItem) return null;
+      return getLogoImageUrlById({ api, item: activeItem });
+    }, [api, activeItem]);
 
-    return () => {
-      isCancelled = true;
-    };
-  }, [backdropUrl, api?.basePath]);
+    // Crossfade effect for backdrop
+    useEffect(() => {
+      if (!backdropUrl) return;
 
-  // Handle card focus with debounce
-  const handleCardFocus = useCallback(
-    (item: BaseItemDto) => {
-      // Clear any pending debounce timer
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
+      let isCancelled = false;
+
+      const performCrossfade = async () => {
+        // Disk-only prefetch: backdrops are ~8MB decoded ARGB; keeping them
+        // out of the memory cache avoids bloat when the user cycles through
+        // hero items quickly.
+        try {
+          await prefetchServerImage(backdropUrl, api?.basePath, "disk");
+        } catch {
+          // Continue even if prefetch fails
+        }
+
+        if (isCancelled) return;
+
+        const incomingLayer = activeLayer === 0 ? 1 : 0;
+        const incomingOpacity =
+          incomingLayer === 0 ? layer0Opacity : layer1Opacity;
+        const outgoingOpacity =
+          incomingLayer === 0 ? layer1Opacity : layer0Opacity;
+
+        if (incomingLayer === 0) {
+          setLayer0Url(backdropUrl);
+        } else {
+          setLayer1Url(backdropUrl);
+        }
+
+        await new Promise((resolve) => setTimeout(resolve, 50));
+
+        if (isCancelled) return;
+
+        Animated.parallel([
+          Animated.timing(incomingOpacity, {
+            toValue: 1,
+            duration: 500,
+            easing: Easing.inOut(Easing.quad),
+            useNativeDriver: true,
+          }),
+          Animated.timing(outgoingOpacity, {
+            toValue: 0,
+            duration: 500,
+            easing: Easing.inOut(Easing.quad),
+            useNativeDriver: true,
+          }),
+        ]).start(() => {
+          if (!isCancelled) {
+            setActiveLayer(incomingLayer);
+          }
+        });
+      };
+
+      performCrossfade();
+
+      return () => {
+        isCancelled = true;
+      };
+    }, [backdropUrl, api?.basePath]);
+
+    // Handle card focus with debounce
+    const handleCardFocus = useCallback(
+      (item: BaseItemDto) => {
+        // Clear any pending debounce timer
+        if (debounceTimerRef.current) {
+          clearTimeout(debounceTimerRef.current);
+        }
+        // Set new timer to update active item after debounce delay
+        debounceTimerRef.current = setTimeout(() => {
+          setActiveItem(item);
+          onItemFocus?.(item);
+        }, BACKDROP_DEBOUNCE_MS);
+      },
+      [onItemFocus],
+    );
+
+    // Handle card press - navigate to item
+    const handleCardPress = useCallback(
+      (item: BaseItemDto) => {
+        const navigation = getItemNavigation(item, "(home)");
+        router.push(navigation as any);
+      },
+      [router],
+    );
+
+    // Get metadata for active item
+    const year = activeItem?.ProductionYear;
+    const duration = activeItem?.RunTimeTicks
+      ? runtimeTicksToMinutes(activeItem.RunTimeTicks)
+      : null;
+    const hasProgress = (activeItem?.UserData?.PlaybackPositionTicks ?? 0) > 0;
+    const playedPercent = activeItem?.UserData?.PlayedPercentage ?? 0;
+
+    // Get display title
+    const displayTitle = useMemo(() => {
+      if (!activeItem) return "";
+      if (activeItem.Type === "Episode") {
+        return activeItem.SeriesName || activeItem.Name || "";
       }
-      // Set new timer to update active item after debounce delay
-      debounceTimerRef.current = setTimeout(() => {
-        setActiveItem(item);
-        onItemFocus?.(item);
-      }, BACKDROP_DEBOUNCE_MS);
-    },
-    [onItemFocus],
-  );
+      return activeItem.Name || "";
+    }, [activeItem]);
 
-  // Handle card press - navigate to item
-  const handleCardPress = useCallback(
-    (item: BaseItemDto) => {
-      const navigation = getItemNavigation(item, "(home)");
-      router.push(navigation as any);
-    },
-    [router],
-  );
+    // Get subtitle for episodes
+    const episodeSubtitle = useMemo(() => {
+      if (activeItem?.Type !== "Episode") return null;
+      return `S${activeItem.ParentIndexNumber} E${activeItem.IndexNumber} · ${activeItem.Name}`;
+    }, [activeItem]);
 
-  // Get metadata for active item
-  const year = activeItem?.ProductionYear;
-  const duration = activeItem?.RunTimeTicks
-    ? runtimeTicksToMinutes(activeItem.RunTimeTicks)
-    : null;
-  const hasProgress = (activeItem?.UserData?.PlaybackPositionTicks ?? 0) > 0;
-  const playedPercent = activeItem?.UserData?.PlayedPercentage ?? 0;
+    // Memoize hero items to prevent re-renders
+    const heroItems = useMemo(() => items.slice(0, 8), [items]);
 
-  // Get display title
-  const displayTitle = useMemo(() => {
-    if (!activeItem) return "";
-    if (activeItem.Type === "Episode") {
-      return activeItem.SeriesName || activeItem.Name || "";
-    }
-    return activeItem.Name || "";
-  }, [activeItem]);
+    // Memoize renderItem for FlatList
+    const renderHeroCard = useCallback(
+      ({ item, index }: { item: BaseItemDto; index: number }) => (
+        <HeroCard
+          item={item}
+          isFirst={index === 0}
+          sizes={sizes}
+          onFocus={handleCardFocus}
+          onPress={handleCardPress}
+          onLongPress={onItemLongPress}
+        />
+      ),
+      [handleCardFocus, handleCardPress, onItemLongPress, sizes],
+    );
 
-  // Get subtitle for episodes
-  const episodeSubtitle = useMemo(() => {
-    if (activeItem?.Type !== "Episode") return null;
-    return `S${activeItem.ParentIndexNumber} E${activeItem.IndexNumber} · ${activeItem.Name}`;
-  }, [activeItem]);
+    // Memoize keyExtractor
+    const keyExtractor = useCallback((item: BaseItemDto) => item.Id!, []);
 
-  // Memoize hero items to prevent re-renders
-  const heroItems = useMemo(() => items.slice(0, 8), [items]);
+    if (items.length === 0) return null;
 
-  // Memoize renderItem for FlatList
-  const renderHeroCard = useCallback(
-    ({ item, index }: { item: BaseItemDto; index: number }) => (
-      <HeroCard
-        item={item}
-        isFirst={index === 0}
-        sizes={sizes}
-        onFocus={handleCardFocus}
-        onPress={handleCardPress}
-        onLongPress={onItemLongPress}
-      />
-    ),
-    [handleCardFocus, handleCardPress, onItemLongPress, sizes],
-  );
+    // Extra top padding for tvOS to clear the menu bar
+    const tvosTopPadding = scaleSize(145);
+    const heroHeight = SCREEN_HEIGHT * sizes.padding.heroHeight;
 
-  // Memoize keyExtractor
-  const keyExtractor = useCallback((item: BaseItemDto) => item.Id!, []);
-
-  if (items.length === 0) return null;
-
-  // Extra top padding for tvOS to clear the menu bar
-  const tvosTopPadding = scaleSize(145);
-  const heroHeight = SCREEN_HEIGHT * sizes.padding.heroHeight;
-
-  return (
-    <View
-      style={{
-        height: heroHeight + insets.top + tvosTopPadding,
-        width: "100%",
-        paddingTop: insets.top + tvosTopPadding,
-      }}
-    >
-      {/* Backdrop layers with crossfade */}
+    return (
       <View
         style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
+          height: heroHeight + insets.top + tvosTopPadding,
+          width: "100%",
+          paddingTop: insets.top + tvosTopPadding,
         }}
       >
-        {/* Layer 0 */}
-        <Animated.View
-          style={{
-            position: "absolute",
-            width: "100%",
-            height: "100%",
-            opacity: layer0Opacity,
-          }}
-        >
-          {layer0Url && (
-            <Image
-              source={{ uri: layer0Url }}
-              style={{ width: "100%", height: "100%" }}
-              contentFit='cover'
-            />
-          )}
-        </Animated.View>
-        {/* Layer 1 */}
-        <Animated.View
-          style={{
-            position: "absolute",
-            width: "100%",
-            height: "100%",
-            opacity: layer1Opacity,
-          }}
-        >
-          {layer1Url && (
-            <Image
-              source={{ uri: layer1Url }}
-              style={{ width: "100%", height: "100%" }}
-              contentFit='cover'
-            />
-          )}
-        </Animated.View>
-
-        {/* Gradient overlays */}
-        <LinearGradient
-          colors={["transparent", "rgba(0,0,0,0.5)", "rgba(0,0,0,0.95)"]}
-          locations={[0, 0.5, 1]}
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: "70%",
-          }}
-        />
-        <LinearGradient
-          colors={["rgba(0,0,0,0.4)", "transparent"]}
-          locations={[0, 1]}
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            top: 0,
-            height: "40%",
-          }}
-        />
-        {/* Horizontal gradient for left side text contrast */}
-        <LinearGradient
-          colors={["rgba(0,0,0,0.9)", "rgba(0,0,0,0.6)", "transparent"]}
-          locations={[0, 0.5, 0.85]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0 }}
-          style={{
-            position: "absolute",
-            left: 0,
-            top: 0,
-            bottom: 0,
-            width: "70%",
-          }}
-        />
-      </View>
-
-      {/* Content overlay - text elements with padding */}
-      <View
-        style={{
-          position: "absolute",
-          left: sizes.padding.horizontal,
-          right: sizes.padding.horizontal,
-          bottom:
-            scaleSize(40) +
-            sizes.posters.episode * (9 / 16) +
-            sizes.gaps.small * 2 +
-            scaleSize(20),
-        }}
-      >
-        {/* Logo or Title */}
-        {logoUrl ? (
-          <Image
-            source={{ uri: logoUrl }}
-            style={{
-              height: scaleSize(100),
-              width: SCREEN_WIDTH * 0.35,
-              marginBottom: scaleSize(16),
-            }}
-            contentFit='contain'
-            contentPosition='left'
-          />
-        ) : (
-          <Text
-            style={{
-              fontSize: typography.display,
-              fontWeight: "bold",
-              color: "#FFFFFF",
-              marginBottom: scaleSize(12),
-            }}
-            numberOfLines={1}
-          >
-            {displayTitle}
-          </Text>
-        )}
-
-        {/* Episode subtitle */}
-        {episodeSubtitle && (
-          <Text
-            style={{
-              fontSize: typography.body,
-              color: "rgba(255,255,255,0.9)",
-              marginBottom: scaleSize(12),
-            }}
-            numberOfLines={1}
-          >
-            {episodeSubtitle}
-          </Text>
-        )}
-
-        {/* Description */}
-        {activeItem?.Overview && (
-          <Text
-            style={{
-              fontSize: typography.body,
-              color: "rgba(255,255,255,0.8)",
-              marginBottom: scaleSize(16),
-              maxWidth: SCREEN_WIDTH * 0.5,
-              lineHeight: typography.body * 1.4,
-            }}
-            numberOfLines={2}
-          >
-            {activeItem.Overview}
-          </Text>
-        )}
-
-        {/* Metadata badges */}
+        {/* Backdrop layers with crossfade */}
         <View
           style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: scaleSize(16),
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
           }}
         >
-          {year && (
+          {/* Layer 0 */}
+          <Animated.View
+            style={{
+              position: "absolute",
+              width: "100%",
+              height: "100%",
+              opacity: layer0Opacity,
+            }}
+          >
+            {layer0Url && (
+              <Image
+                source={{ uri: layer0Url }}
+                style={{ width: "100%", height: "100%" }}
+                contentFit='cover'
+              />
+            )}
+          </Animated.View>
+          {/* Layer 1 */}
+          <Animated.View
+            style={{
+              position: "absolute",
+              width: "100%",
+              height: "100%",
+              opacity: layer1Opacity,
+            }}
+          >
+            {layer1Url && (
+              <Image
+                source={{ uri: layer1Url }}
+                style={{ width: "100%", height: "100%" }}
+                contentFit='cover'
+              />
+            )}
+          </Animated.View>
+
+          {/* Gradient overlays */}
+          <LinearGradient
+            colors={["transparent", "rgba(0,0,0,0.5)", "rgba(0,0,0,0.95)"]}
+            locations={[0, 0.5, 1]}
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: "70%",
+            }}
+          />
+          <LinearGradient
+            colors={["rgba(0,0,0,0.4)", "transparent"]}
+            locations={[0, 1]}
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              top: 0,
+              height: "40%",
+            }}
+          />
+          {/* Horizontal gradient for left side text contrast */}
+          <LinearGradient
+            colors={["rgba(0,0,0,0.9)", "rgba(0,0,0,0.6)", "transparent"]}
+            locations={[0, 0.5, 0.85]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={{
+              position: "absolute",
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: "70%",
+            }}
+          />
+        </View>
+
+        {/* Content overlay - text elements with padding */}
+        <View
+          style={{
+            position: "absolute",
+            left: sizes.padding.horizontal,
+            right: sizes.padding.horizontal,
+            bottom:
+              scaleSize(40) +
+              sizes.posters.episode * (9 / 16) +
+              sizes.gaps.small * 2 +
+              scaleSize(20),
+          }}
+        >
+          {/* Logo or Title */}
+          {logoUrl ? (
+            <Image
+              source={{ uri: logoUrl }}
+              style={{
+                height: scaleSize(100),
+                width: SCREEN_WIDTH * 0.35,
+                marginBottom: scaleSize(16),
+              }}
+              contentFit='contain'
+              contentPosition='left'
+            />
+          ) : (
             <Text
               style={{
-                fontSize: typography.callout,
-                color: "rgba(255,255,255,0.8)",
+                fontSize: typography.display,
+                fontWeight: "bold",
+                color: "#FFFFFF",
+                marginBottom: scaleSize(12),
               }}
+              numberOfLines={1}
             >
-              {year}
+              {displayTitle}
             </Text>
           )}
-          {duration && (
+
+          {/* Episode subtitle */}
+          {episodeSubtitle && (
             <Text
               style={{
-                fontSize: typography.callout,
-                color: "rgba(255,255,255,0.8)",
+                fontSize: typography.body,
+                color: "rgba(255,255,255,0.9)",
+                marginBottom: scaleSize(12),
               }}
+              numberOfLines={1}
             >
-              {duration}
+              {episodeSubtitle}
             </Text>
           )}
-          {activeItem?.OfficialRating && (
-            <View
+
+          {/* Description */}
+          {activeItem?.Overview && (
+            <Text
               style={{
-                paddingHorizontal: scaleSize(8),
-                paddingVertical: scaleSize(2),
-                borderRadius: scaleSize(4),
-                borderWidth: scaleSize(1),
-                borderColor: "rgba(255,255,255,0.5)",
+                fontSize: typography.body,
+                color: "rgba(255,255,255,0.8)",
+                marginBottom: scaleSize(16),
+                maxWidth: SCREEN_WIDTH * 0.5,
+                lineHeight: typography.body * 1.4,
               }}
+              numberOfLines={2}
             >
+              {activeItem.Overview}
+            </Text>
+          )}
+
+          {/* Metadata badges */}
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: scaleSize(16),
+            }}
+          >
+            {year && (
               <Text
                 style={{
                   fontSize: typography.callout,
                   color: "rgba(255,255,255,0.8)",
                 }}
               >
-                {activeItem.OfficialRating}
+                {year}
               </Text>
-            </View>
-          )}
-          {hasProgress && (
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: scaleSize(6),
-              }}
-            >
+            )}
+            {duration && (
+              <Text
+                style={{
+                  fontSize: typography.callout,
+                  color: "rgba(255,255,255,0.8)",
+                }}
+              >
+                {duration}
+              </Text>
+            )}
+            {activeItem?.OfficialRating && (
               <View
                 style={{
-                  width: scaleSize(60),
-                  height: scaleSize(4),
-                  backgroundColor: "rgba(255,255,255,0.3)",
-                  borderRadius: scaleSize(2),
-                  overflow: "hidden",
+                  paddingHorizontal: scaleSize(8),
+                  paddingVertical: scaleSize(2),
+                  borderRadius: scaleSize(4),
+                  borderWidth: scaleSize(1),
+                  borderColor: "rgba(255,255,255,0.5)",
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: typography.callout,
+                    color: "rgba(255,255,255,0.8)",
+                  }}
+                >
+                  {activeItem.OfficialRating}
+                </Text>
+              </View>
+            )}
+            {hasProgress && (
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: scaleSize(6),
                 }}
               >
                 <View
                   style={{
-                    width: `${playedPercent}%`,
-                    height: "100%",
-                    backgroundColor: "#FFFFFF",
-                    borderRadius: 2,
+                    width: scaleSize(60),
+                    height: scaleSize(4),
+                    backgroundColor: "rgba(255,255,255,0.3)",
+                    borderRadius: scaleSize(2),
+                    overflow: "hidden",
                   }}
-                />
+                >
+                  <View
+                    style={{
+                      width: `${playedPercent}%`,
+                      height: "100%",
+                      backgroundColor: "#FFFFFF",
+                      borderRadius: 2,
+                    }}
+                  />
+                </View>
+                <Text
+                  style={{
+                    fontSize: typography.callout,
+                    color: "rgba(255,255,255,0.8)",
+                  }}
+                >
+                  {Math.round(playedPercent)}%
+                </Text>
               </View>
-              <Text
-                style={{
-                  fontSize: typography.callout,
-                  color: "rgba(255,255,255,0.8)",
-                }}
-              >
-                {Math.round(playedPercent)}%
-              </Text>
-            </View>
-          )}
+            )}
+          </View>
+        </View>
+
+        {/* Thumbnail carousel - edge-to-edge */}
+        <View
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            bottom: scaleSize(40),
+          }}
+        >
+          <FlatList
+            horizontal
+            data={heroItems}
+            keyExtractor={keyExtractor}
+            showsHorizontalScrollIndicator={false}
+            style={{ overflow: "visible" }}
+            contentContainerStyle={{
+              paddingVertical: sizes.gaps.small,
+              paddingLeft: sizes.padding.horizontal,
+              paddingRight: sizes.padding.horizontal,
+            }}
+            // Below is a work around with the contentInset, same in infiniteScrollingCollectionList, if okay on apple remove
+            // ListHeaderComponent={
+            //   <View style={{ width: sizes.padding.horizontal }} />
+            // }
+            // contentInset={{
+            //   left: sizes.padding.horizontal,
+            //   right: sizes.padding.horizontal,
+            // }}
+            // contentOffset={{ x: -sizes.padding.horizontal, y: 0 }}
+            // contentContainerStyle={{ paddingVertical: sizes.gaps.small }}
+            renderItem={renderHeroCard}
+            removeClippedSubviews={false}
+            initialNumToRender={8}
+            maxToRenderPerBatch={8}
+            windowSize={3}
+          />
         </View>
       </View>
-
-      {/* Thumbnail carousel - edge-to-edge */}
-      <View
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          bottom: scaleSize(40),
-        }}
-      >
-        <FlatList
-          horizontal
-          data={heroItems}
-          keyExtractor={keyExtractor}
-          showsHorizontalScrollIndicator={false}
-          style={{ overflow: "visible" }}
-          contentContainerStyle={{
-            paddingVertical: sizes.gaps.small,
-            paddingLeft: sizes.padding.horizontal,
-            paddingRight: sizes.padding.horizontal,
-          }}
-          // Below is a work around with the contentInset, same in infiniteScrollingCollectionList, if okay on apple remove
-          // ListHeaderComponent={
-          //   <View style={{ width: sizes.padding.horizontal }} />
-          // }
-          // contentInset={{
-          //   left: sizes.padding.horizontal,
-          //   right: sizes.padding.horizontal,
-          // }}
-          // contentOffset={{ x: -sizes.padding.horizontal, y: 0 }}
-          // contentContainerStyle={{ paddingVertical: sizes.gaps.small }}
-          renderItem={renderHeroCard}
-          removeClippedSubviews={false}
-          initialNumToRender={8}
-          maxToRenderPerBatch={8}
-          windowSize={3}
-        />
-      </View>
-    </View>
-  );
-};
+    );
+  },
+);
