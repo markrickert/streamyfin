@@ -162,6 +162,8 @@ interface LanguageFilterEntry {
   set: (languages: string[]) => void;
 }
 
+// Performance scenario: utils/library/libraryPage.perf-test.tsx. It cannot sit
+// next to this file, where Expo Router would turn it into a route.
 const Page = () => {
   const searchParams = useLocalSearchParams() as {
     libraryId: string;

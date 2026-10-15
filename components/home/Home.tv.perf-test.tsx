@@ -1,0 +1,260 @@
+import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client/models";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, screen } from "@testing-library/react-native";
+import { getDefaultStore } from "jotai";
+import { useState } from "react";
+import { measureRenders } from "reassure";
+import { apiAtom } from "@/providers/JellyfinProvider";
+import type { makeApi } from "@/test-utils/jellyfinApi";
+import { Home } from "./Home.tv";
+
+// Baselines for the TV Home screen (.scratchpad tv-performance ticket 01).
+// Everything that re-renders when focus moves is real: the screen, the hero,
+// the rows, the poster cards, Jotai and React Query. Only what reaches native
+// code or another screen is stubbed.
+
+// The settings the TV Home screen reads, at their defaults. The real module
+// brings the settings UI along with it.
+const defaultSettings = {
+  home: null,
+  hiddenLibraries: [],
+  mergeNextUpAndContinueWatching: false,
+  showUpcomingOnHome: false,
+  useEpisodeImagesForNextUp: false,
+  streamyStatsMovieRecommendations: false,
+  streamyStatsSeriesRecommendations: false,
+  streamyStatsPromotedWatchlists: false,
+  showHomeBackdrop: true,
+  showHeroCarousel: true,
+  tvTypographyScale: "default",
+};
+type HomeSettings = typeof defaultSettings;
+
+let mockSettings: HomeSettings = defaultSettings;
+
+jest.mock("@/utils/atoms/settings", () => ({
+  TVTypographyScale: { Default: "default" },
+  useSettings: () => ({
+    settings: mockSettings,
+    updateSettings: () => {},
+    pluginSettings: undefined,
+  }),
+}));
+jest.mock("@/providers/JellyfinProvider", () => {
+  const { atom } = jest.requireActual("jotai");
+  const { makeApi: make } = jest.requireActual("@/test-utils/jellyfinApi");
+  return {
+    apiAtom: atom(make()),
+    userAtom: atom({ Id: "user-1" }),
+    cacheVersionAtom: atom(0),
+  };
+});
+jest.mock("@/hooks/useNetworkStatus", () => ({
+  useNetworkStatus: () => ({
+    isConnected: true,
+    serverConnected: true,
+    loading: false,
+    retryCheck: () => {},
+  }),
+}));
+jest.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
+jest.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+jest.mock("expo-router", () => ({ useSegments: () => ["(auth)", "(tabs)"] }));
+jest.mock(
+  "react-native-mmkv",
+  () => jest.requireActual("@/test-utils/mmkv").mmkvModule,
+);
+jest.mock("@/components/common/TouchableItemRouter", () => ({
+  getItemNavigation: () => "/items/page",
+}));
+jest.mock("@/hooks/useAppRouter", () => () => ({ push: () => {} }));
+jest.mock("@/hooks/useTVItemActionModal", () => ({
+  useTVItemActionModal: () => ({ showItemActions: () => {} }),
+}));
+// Navigation focus listeners, the downloads behind cache invalidation and the
+// hidden library migration: none of them runs on a focus move.
+jest.mock("@/hooks/useRefreshLibraryOnFocus", () => ({
+  useRefreshLibraryOnFocus: () => {},
+}));
+jest.mock("@/hooks/useRevalidatePlaybackProgressCache", () => ({
+  useInvalidatePlaybackProgressCache: () => () => {},
+}));
+jest.mock("@/hooks/useRemapHiddenLibraries", () => ({
+  useRemapHiddenLibraries: () => {},
+}));
+// Writes to the native Top Shelf.
+jest.mock("@/utils/tvDiscovery/sync", () => ({
+  updateTVDiscovery: () => {},
+}));
+// Decoding happens in native code, which this measurement cannot see; the
+// element stays so its renders are counted, named after the URL it loads so a
+// hero card, which draws no text, can be found by its artwork.
+jest.mock("@/components/common/ServerImage", () => {
+  const { View } = jest.requireActual("react-native");
+  return {
+    Image: (props: { source?: { uri?: string } }) => (
+      <View testID={`image ${props.source?.uri}`} {...props} />
+    ),
+    prefetchServerImage: async () => true,
+  };
+});
+
+const api = getDefaultStore().get(apiAtom) as ReturnType<typeof makeApi>;
+
+const ROW_LENGTH = 10;
+const BACKDROP_DEBOUNCE_MS = 300;
+
+const items = (prefix: string, type: "Movie" | "Episode"): BaseItemDto[] =>
+  Array.from({ length: ROW_LENGTH }, (_, index) => ({
+    Id: `${prefix}-${index}`,
+    Name: `${prefix} ${index}`,
+    Type: type,
+    SeriesName: type === "Episode" ? `${prefix} series ${index}` : undefined,
+    ImageTags: { Primary: `tag-${prefix}-${index}` },
+    BackdropImageTags: [`backdrop-${prefix}-${index}`],
+    UserData: { PlayedPercentage: 40 },
+  }));
+
+const stubServer = () => {
+  api.mock.reset();
+  api.mock.onGet(/\/UserViews\?/).reply(200, {
+    Items: [
+      { Id: "movies", Name: "Movies", CollectionType: "movies" },
+      { Id: "shows", Name: "Shows", CollectionType: "tvshows" },
+    ],
+  });
+  api.mock
+    .onGet(/\/UserItems\/Resume/)
+    .reply(200, { Items: items("Resume", "Movie") });
+  api.mock
+    .onGet(/\/Shows\/NextUp/)
+    .reply(200, { Items: items("NextUp", "Episode") });
+  api.mock.onGet(/\/Items\/Latest/).reply((config) => [
+    200,
+    // The SDK writes the query into the URL.
+    new URL(config.url!).searchParams.get("parentId") === "shows"
+      ? items("LatestShow", "Episode")
+      : items("LatestMovie", "Movie"),
+  ]);
+  api.mock
+    .onGet(/\/Items\/Suggestions/)
+    .reply(200, { Items: items("Suggested", "Movie") });
+};
+
+// A fresh cache per run: every run loads the screen the way a cold start does.
+const Wrapper = ({ children }: { children: React.ReactNode }) => {
+  const [client] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: { gcTime: Number.POSITIVE_INFINITY, retry: false },
+        },
+      }),
+  );
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+};
+
+type Card = ReturnType<typeof screen.getByText>;
+
+/** Moves focus onto each card in turn, as the remote would. */
+const focusAlong = async (cards: (() => Card)[]) => {
+  for (const card of cards) {
+    await fireEvent(card(), "focus");
+    await act(async () => {
+      jest.advanceTimersByTime(BACKDROP_DEBOUNCE_MS);
+    });
+  }
+};
+
+/** The first `count` row cards of a row, found by their titles. */
+const along = (prefix: string, count: number) =>
+  Array.from(
+    { length: count },
+    (_, index) => () => screen.getAllByText(`${prefix} ${index}`)[0],
+  );
+
+/** The first `count` hero cards, found by their artwork (not the backdrop). */
+const heroCards = (count: number) =>
+  Array.from(
+    { length: count },
+    (_, index) => () =>
+      screen.getByTestId(
+        new RegExp(`/Items/Resume-${index}/Images/(?!Backdrop)`),
+      ),
+  );
+
+const withSettings = (overrides: Partial<HomeSettings>) => {
+  mockSettings = { ...defaultSettings, ...overrides };
+};
+
+beforeEach(() => {
+  // Real performance.now: React's render durations are read from it.
+  jest.useFakeTimers({ doNotFake: ["performance"] });
+  stubServer();
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+describe("TV Home", () => {
+  test("focus moves across the hero, then along two rows", async () => {
+    withSettings({ showHeroCarousel: true });
+
+    await measureRenders(<Home />, {
+      wrapper: Wrapper,
+      scenario: async () => {
+        await screen.findAllByText("LatestMovie 0");
+        await focusAlong(heroCards(3));
+        await focusAlong(along("LatestMovie", 4));
+        await focusAlong(along("LatestShow", 4));
+      },
+    });
+  });
+
+  test("focus moves along two rows with the hero hidden and the backdrop on", async () => {
+    withSettings({ showHeroCarousel: false, showHomeBackdrop: true });
+
+    await measureRenders(<Home />, {
+      wrapper: Wrapper,
+      scenario: async () => {
+        await screen.findAllByText("Resume 0");
+        await focusAlong(along("Resume", 4));
+        await focusAlong(along("LatestMovie", 4));
+      },
+    });
+  });
+
+  test("focus moves along two rows with the hero hidden and the backdrop off", async () => {
+    withSettings({ showHeroCarousel: false, showHomeBackdrop: false });
+
+    await measureRenders(<Home />, {
+      wrapper: Wrapper,
+      scenario: async () => {
+        await screen.findAllByText("Resume 0");
+        await focusAlong(along("Resume", 4));
+        await focusAlong(along("LatestMovie", 4));
+      },
+    });
+  });
+
+  test("sits idle for five polling intervals", async () => {
+    withSettings({ showHeroCarousel: true });
+
+    await measureRenders(<Home />, {
+      wrapper: Wrapper,
+      scenario: async () => {
+        await screen.findAllByText("LatestMovie 0");
+        for (let minute = 0; minute < 5; minute++) {
+          await act(async () => {
+            jest.advanceTimersByTime(60 * 1000);
+          });
+        }
+      },
+    });
+  });
+});
