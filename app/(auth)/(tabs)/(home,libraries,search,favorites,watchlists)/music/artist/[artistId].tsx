@@ -9,12 +9,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Dimensions, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { HorizontalScroll } from "@/components/common/HorizontalScroll";
+import { CardRow } from "@/components/cards/CardRow";
 import { Image } from "@/components/common/ServerImage";
 import { Text } from "@/components/common/Text";
 import { Loader } from "@/components/Loader";
 import { CreatePlaylistModal } from "@/components/music/CreatePlaylistModal";
-import { MusicAlbumCard } from "@/components/music/MusicAlbumCard";
 import { MusicTrackItem } from "@/components/music/MusicTrackItem";
 import { PlaylistPickerSheet } from "@/components/music/PlaylistPickerSheet";
 import { TrackOptionsSheet } from "@/components/music/TrackOptionsSheet";
@@ -221,31 +220,32 @@ export default function ArtistDetailScreen() {
           )}
         </View>
       }
-      renderItem={({ item: section }) => (
-        <View className='mb-6'>
-          <Text className='text-lg font-bold px-4 mb-3'>{section.title}</Text>
-          {section.type === "albums" ? (
-            <HorizontalScroll
-              data={section.data}
-              height={178}
-              keyExtractor={(item) => item.Id!}
-              renderItem={(item) => <MusicAlbumCard album={item} />}
+      getItemType={(item) => item.type}
+      renderItem={({ item: section }) =>
+        section.type === "albums" ? (
+          <View className='mb-6'>
+            <CardRow
+              title={section.title}
+              items={section.data}
+              kind='portrait'
+              textPlacement='below'
             />
-          ) : (
-            section.data
-              .slice(0, 5)
-              .map((track, index) => (
-                <MusicTrackItem
-                  key={track.Id}
-                  track={track}
-                  index={index + 1}
-                  queue={section.data}
-                  onOptionsPress={handleTrackOptionsPress}
-                />
-              ))
-          )}
-        </View>
-      )}
+          </View>
+        ) : (
+          <View className='mb-6'>
+            <Text className='text-lg font-bold px-4 mb-3'>{section.title}</Text>
+            {section.data.slice(0, 5).map((track, index) => (
+              <MusicTrackItem
+                key={track.Id}
+                track={track}
+                index={index + 1}
+                queue={section.data}
+                onOptionsPress={handleTrackOptionsPress}
+              />
+            ))}
+          </View>
+        )
+      }
       keyExtractor={(item) => item.id}
       ListFooterComponent={
         <>

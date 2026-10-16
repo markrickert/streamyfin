@@ -97,7 +97,7 @@ export const CardRow: React.FC<Props> = ({
   scrollToId,
   textPlacement = "over",
   slots,
-  footerHeight = 0,
+  footerHeight = textPlacement === "below" ? 56 : 0,
   loading = false,
   loadingMore = false,
   onEndReached,
