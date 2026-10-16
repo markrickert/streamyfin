@@ -51,6 +51,7 @@ type Episode = NonNullable<SeasonWithEpisodes["episodes"]>[number];
 // style is not sent again on every frame of the scroll.
 const AT_REST = { transform: [{ translateY: 0 }] };
 const BAND_HIDDEN = { opacity: 0 };
+const SeasonSeparator = () => <View className='h-2' />;
 
 /**
  * A season's episodes, one under the other as on Seerr's site: the still, the
@@ -382,8 +383,9 @@ const SeerrSeasons: React.FC<{
         "seasonNumber",
         "desc",
       )}
+      keyExtractor={(season) => String(season.id ?? season.seasonNumber)}
       ListHeaderComponent={() => title}
-      ItemSeparatorComponent={() => <View className='h-2' />}
+      ItemSeparatorComponent={SeasonSeparator}
       renderItem={({ item: season }) => {
         const open = !!seasonStates?.[season.seasonNumber];
         // One season at a time only where the server takes it.

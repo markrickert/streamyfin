@@ -1,7 +1,7 @@
-import { FlashList } from "@shopify/flash-list";
+import { FlashList, type ListRenderItem } from "@shopify/flash-list";
 import { t } from "i18next";
 import type React from "react";
-import type { PropsWithChildren } from "react";
+import { type PropsWithChildren, useCallback } from "react";
 import { View, type ViewProps, type ViewStyle } from "react-native";
 import { Text } from "@/components/common/Text";
 import type { DiscoverSlider } from "@/utils/seerr/types";
@@ -14,10 +14,7 @@ export interface SlideProps {
 
 interface Props<T> extends SlideProps {
   data: T[];
-  renderItem: (
-    item: T,
-    index: number,
-  ) => React.ComponentType<any> | React.ReactElement | null | undefined;
+  renderItem: (item: T, index: number) => React.ReactElement | null;
   keyExtractor: (item: T) => string;
   onEndReached?: (() => void) | null | undefined;
 }
@@ -31,6 +28,11 @@ const Slide = <T,>({
   contentContainerStyle,
   ...props
 }: PropsWithChildren<Props<T> & ViewProps>) => {
+  const handleRenderItem: ListRenderItem<T> = useCallback(
+    ({ item, index }) => (item ? renderItem(item, index) : null),
+    [renderItem],
+  );
+
   return (
     <View {...props}>
       <Text className='font-bold text-lg mb-2 px-4'>
@@ -47,10 +49,7 @@ const Slide = <T,>({
         data={data}
         onEndReachedThreshold={1}
         onEndReached={onEndReached}
-        //@ts-expect-error
-        renderItem={({ item, index }) =>
-          item ? renderItem(item, index) : null
-        }
+        renderItem={handleRenderItem}
       />
     </View>
   );

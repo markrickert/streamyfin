@@ -106,7 +106,9 @@ function ChapterListComponent({
           <FlatList
             ref={listRef}
             data={entries}
-            keyExtractor={(item, index) => `${item.positionMs}-${index}`}
+            keyExtractor={(item) =>
+              String(item.chapter.StartPositionTicks ?? item.positionMs)
+            }
             getItemLayout={(_, index) => ({
               length: ROW_HEIGHT,
               offset: ROW_HEIGHT * index,

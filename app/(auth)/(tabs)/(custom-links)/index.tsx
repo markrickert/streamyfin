@@ -24,6 +24,15 @@ export interface MenuLink {
   icon: string;
 }
 
+const Separator = () => (
+  <View
+    style={{
+      width: 10,
+      height: 10,
+    }}
+  />
+);
+
 // Spec: utils/customLinks.test.tsx. It cannot sit next to this file, Expo
 // Router turns everything under app/ into a route.
 export default function CustomLinksPage() {
@@ -77,6 +86,7 @@ export default function CustomLinksPage() {
         paddingRight: insets.right,
       }}
       data={menuLinks}
+      keyExtractor={(item) => item.url || item.name}
       renderItem={({ item }) => (
         <TouchableOpacity onPress={() => openLink(item.url)}>
           <ListItem
@@ -85,14 +95,7 @@ export default function CustomLinksPage() {
           />
         </TouchableOpacity>
       )}
-      ItemSeparatorComponent={() => (
-        <View
-          style={{
-            width: 10,
-            height: 10,
-          }}
-        />
-      )}
+      ItemSeparatorComponent={Separator}
       ListEmptyComponent={
         <View className='flex flex-col items-center justify-center h-full'>
           <Text className='font-bold text-xl text-neutral-500'>

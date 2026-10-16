@@ -206,6 +206,11 @@ export default function WatchlistsScreen() {
   return (
     <FlashList
       data={sections}
+      keyExtractor={(item) =>
+        item.type === "header"
+          ? `header-${item.title}`
+          : `watchlist-${item.data.id}`
+      }
       contentInsetAdjustmentBehavior='automatic'
       contentContainerStyle={{
         paddingTop: Platform.OS === "android" ? 10 : 0,

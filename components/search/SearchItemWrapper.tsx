@@ -10,6 +10,7 @@ type SearchItemWrapperProps<T> = {
   renderItem: (item: any) => React.ReactElement | null;
   header?: string;
   onEndReached?: (() => void) | null | undefined;
+  keyExtractor?: (item: T, index: number) => string;
 };
 
 export const SearchItemWrapper = <T,>({
@@ -17,6 +18,8 @@ export const SearchItemWrapper = <T,>({
   renderItem,
   header,
   onEndReached,
+  keyExtractor = (item: any, index) =>
+    item?.Id ?? (item?.id != null ? String(item.id) : String(index)),
 }: PropsWithChildren<SearchItemWrapperProps<T>>) => {
   const [_api] = useAtom(apiAtom);
   const [_user] = useAtom(userAtom);
@@ -33,7 +36,7 @@ export const SearchItemWrapper = <T,>({
           paddingBottom: 8,
         }}
         showsHorizontalScrollIndicator={false}
-        keyExtractor={(_, index) => index.toString()}
+        keyExtractor={keyExtractor}
         data={items}
         onEndReachedThreshold={1}
         onEndReached={onEndReached}
