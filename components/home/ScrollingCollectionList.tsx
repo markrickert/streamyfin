@@ -7,7 +7,6 @@ import {
 import { useTranslation } from "react-i18next";
 import { View, type ViewProps } from "react-native";
 import { CardRow } from "@/components/cards/CardRow";
-import { useInView } from "@/hooks/useInView";
 import { useSettings } from "@/utils/atoms/settings";
 
 interface Props extends ViewProps {
@@ -17,8 +16,8 @@ interface Props extends ViewProps {
   queryKey: QueryKey;
   queryFn: QueryFunction<BaseItemDto[]>;
   hideIfEmpty?: boolean;
-  scrollY?: number; // For lazy loading
-  enableLazyLoading?: boolean; // Enable/disable lazy loading
+  scrollY?: number;
+  enableLazyLoading?: boolean;
 }
 
 export const ScrollingCollectionList: React.FC<Props> = ({
@@ -28,42 +27,33 @@ export const ScrollingCollectionList: React.FC<Props> = ({
   queryFn,
   queryKey,
   hideIfEmpty = false,
-  scrollY = 0,
-  enableLazyLoading = false,
+  scrollY: _scrollY,
+  enableLazyLoading: _enableLazyLoading,
   ...props
 }) => {
-  const { ref, isInView, onLayout } = useInView(scrollY, {
-    enabled: enableLazyLoading,
-  });
-
   const { data, isLoading } = useQuery({
     queryKey: queryKey,
     queryFn,
     staleTime: 60 * 1000, // 1 minute
     refetchOnWindowFocus: false,
     refetchOnReconnect: true,
-    enabled: enableLazyLoading ? isInView : true,
   });
 
   const { t } = useTranslation();
   const { settings } = useSettings();
 
-  // Show skeleton if loading OR if lazy loading is enabled and not in view yet
-  const shouldShowSkeleton = isLoading || (enableLazyLoading && !isInView);
-
-  if (hideIfEmpty === true && data?.length === 0 && !shouldShowSkeleton)
-    return null;
+  if (hideIfEmpty === true && data?.length === 0 && !isLoading) return null;
   if (disabled || !title) return null;
 
   return (
-    <View ref={ref} onLayout={onLayout} {...props}>
+    <View {...props}>
       <CardRow
         enableActionSheet
         title={title}
         kind={orientation === "horizontal" ? "wide" : "portrait"}
         items={data ?? []}
         useEpisodePoster={settings?.useEpisodeImagesForNextUp}
-        loading={shouldShowSkeleton}
+        loading={isLoading}
         emptyText={t("home.no_items")}
       />
     </View>

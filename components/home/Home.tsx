@@ -10,6 +10,7 @@ import {
   getUserLibraryApi,
   getUserViewsApi,
 } from "@jellyfin/sdk/lib/utils/api";
+import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { type QueryFunction, useQuery } from "@tanstack/react-query";
 import { useNavigation, useSegments } from "expo-router";
 import { useAtomValue } from "jotai";
@@ -19,7 +20,6 @@ import {
   ActivityIndicator,
   Platform,
   RefreshControl,
-  ScrollView,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -77,6 +77,14 @@ type MediaListSectionType = {
 
 type Section = InfiniteScrollingCollectionListSection | MediaListSectionType;
 
+type StreamystatsSection = {
+  type: "Streamystats";
+};
+
+type HomeFeedSection =
+  | (Section & { key: string })
+  | (StreamystatsSection & { key: string });
+
 const HomeMobile = () => {
   const router = useRouter();
   const { t } = useTranslation();
@@ -86,7 +94,7 @@ const HomeMobile = () => {
   const [loading, setLoading] = useState(false);
   const { settings, refreshStreamyfinPluginSettings } = useSettings();
   const navigation = useNavigation();
-  const scrollRef = useRef<ScrollView>(null);
+  const flashListRef = useRef<FlashListRef<HomeFeedSection>>(null);
   const { downloadedItems, cleanCacheDirectory } = useDownload();
   const prevIsConnected = useRef<boolean | null>(false);
   const {
@@ -168,8 +176,8 @@ const HomeMobile = () => {
   useEffect(() => {
     const unsubscribe = eventBus.on("scrollToTop", () => {
       if ((segments as string[])[2] === "(home)")
-        scrollRef.current?.scrollTo({
-          y: Platform.isTV ? -152 : -100,
+        flashListRef.current?.scrollToOffset({
+          offset: Platform.isTV ? -152 : -100,
           animated: true,
         });
     });
@@ -513,14 +521,56 @@ const HomeMobile = () => {
     return ss;
   }, [api, user?.Id, settings?.home?.sections, t]);
 
-  const sections = settings?.home?.sections ? customSections : defaultSections;
+  const baseSections = useMemo(
+    () => (settings?.home?.sections ? customSections : defaultSections),
+    [settings?.home?.sections, customSections, defaultSections],
+  );
+
+  const flatSections = useMemo((): HomeFeedSection[] => {
+    const hasStreamystatsContent = Boolean(
+      settings.streamyStatsMovieRecommendations ||
+        settings.streamyStatsSeriesRecommendations ||
+        settings.streamyStatsPromotedWatchlists,
+    );
+    if (!hasStreamystatsContent || baseSections.length === 0) {
+      return baseSections.map((s, idx) => ({
+        ...s,
+        key: `section-${s.queryKey.join("-")}-${idx}`,
+      }));
+    }
+    const hasSuggestedMovies =
+      !settings?.streamyStatsMovieRecommendations && !settings?.home?.sections;
+    const streamystatsIndex =
+      baseSections.length - 1 - (hasSuggestedMovies ? 1 : 0);
+
+    const result: HomeFeedSection[] = [];
+    baseSections.forEach((s, idx) => {
+      result.push({
+        ...s,
+        key: `section-${s.queryKey.join("-")}-${idx}`,
+      });
+      if (idx === streamystatsIndex) {
+        result.push({
+          type: "Streamystats",
+          key: "streamystats-sections",
+        });
+      }
+    });
+    return result;
+  }, [
+    settings?.home?.sections,
+    settings.streamyStatsMovieRecommendations,
+    settings.streamyStatsSeriesRecommendations,
+    settings.streamyStatsPromotedWatchlists,
+    baseSections,
+  ]);
 
   // Get all high priority section keys and check if all have loaded
   const highPrioritySectionKeys = useMemo(() => {
-    return sections
+    return baseSections
       .filter((s) => s.priority === 1)
       .map((s) => s.queryKey.join("-"));
-  }, [sections]);
+  }, [baseSections]);
 
   const allHighPriorityLoaded = useMemo(() => {
     return highPrioritySectionKeys.every((key) => loadedSections.has(key));
@@ -532,6 +582,105 @@ const HomeMobile = () => {
       setLoadedSections((prev) => new Set(prev).add(key));
     },
     [],
+  );
+
+  const listHeader = useMemo(
+    () => (
+      <View
+        className='mb-4'
+        style={{ paddingTop: Platform.OS === "android" ? 10 : 0 }}
+      >
+        <HomeHeroCarousel />
+      </View>
+    ),
+    [],
+  );
+
+  const renderItem = useCallback(
+    ({ item }: { item: HomeFeedSection }) => {
+      if (item.type === "Streamystats") {
+        return (
+          <View className='flex flex-col space-y-4 mb-4'>
+            {settings.streamyStatsMovieRecommendations && (
+              <StreamystatsRecommendations
+                title={t(
+                  "home.settings.plugins.streamystats.recommended_movies",
+                )}
+                type='Movie'
+                enabled={allHighPriorityLoaded}
+              />
+            )}
+            {settings.streamyStatsSeriesRecommendations && (
+              <StreamystatsRecommendations
+                title={t(
+                  "home.settings.plugins.streamystats.recommended_series",
+                )}
+                type='Series'
+                enabled={allHighPriorityLoaded}
+              />
+            )}
+            {settings.streamyStatsPromotedWatchlists && (
+              <StreamystatsPromotedWatchlists enabled={allHighPriorityLoaded} />
+            )}
+          </View>
+        );
+      }
+
+      if (item.type === "InfiniteScrollingCollectionList") {
+        const isHighPriority = item.priority === 1;
+        const handleSeeAll = item.parentId
+          ? () => {
+              router.push({
+                pathname: "/(auth)/(tabs)/(libraries)/[libraryId]",
+                params: {
+                  libraryId: item.parentId!,
+                  sortBy: SortByOption.DateCreated,
+                  sortOrder: SortOrderOption.Descending,
+                },
+              } as any);
+            }
+          : undefined;
+        return (
+          <View className='mb-4'>
+            <InfiniteScrollingCollectionList
+              title={item.title}
+              queryKey={item.queryKey}
+              queryFn={item.queryFn}
+              orientation={item.orientation}
+              hideIfEmpty
+              pageSize={item.pageSize}
+              enabled={isHighPriority || allHighPriorityLoaded}
+              onLoaded={
+                isHighPriority
+                  ? () => markSectionLoaded(item.queryKey)
+                  : undefined
+              }
+              onPressSeeAll={handleSeeAll}
+              showParentTitle={item.showParentTitle}
+            />
+          </View>
+        );
+      }
+
+      if (item.type === "MediaListSection") {
+        return (
+          <View className='mb-4'>
+            <MediaListSection queryKey={item.queryKey} queryFn={item.queryFn} />
+          </View>
+        );
+      }
+
+      return null;
+    },
+    [
+      settings.streamyStatsMovieRecommendations,
+      settings.streamyStatsSeriesRecommendations,
+      settings.streamyStatsPromotedWatchlists,
+      allHighPriorityLoaded,
+      t,
+      router,
+      markSectionLoaded,
+    ],
   );
 
   if (!isConnected || serverConnected !== true) {
@@ -607,9 +756,13 @@ const HomeMobile = () => {
     );
 
   return (
-    <ScrollView
-      ref={scrollRef}
-      nestedScrollEnabled
+    <FlashList
+      ref={flashListRef}
+      data={flatSections}
+      keyExtractor={(item) => item.key}
+      getItemType={(item) => item.type}
+      renderItem={renderItem}
+      ListHeaderComponent={listHeader}
       contentInsetAdjustmentBehavior='automatic'
       refreshControl={
         <RefreshControl
@@ -624,107 +777,7 @@ const HomeMobile = () => {
         paddingRight: insets.right,
         paddingBottom: 16,
       }}
-    >
-      <View
-        className='flex flex-col space-y-4'
-        style={{ paddingTop: Platform.OS === "android" ? 10 : 0 }}
-      >
-        <HomeHeroCarousel />
-        {sections.map((section, index) => {
-          // Render Streamystats sections after Recently Added sections
-          // For default sections: place after Recently Added, before Suggested Movies (if present)
-          // For custom sections: place at the very end
-          const hasSuggestedMovies =
-            !settings?.streamyStatsMovieRecommendations &&
-            !settings?.home?.sections;
-          const streamystatsIndex =
-            sections.length - 1 - (hasSuggestedMovies ? 1 : 0);
-          const hasStreamystatsContent =
-            settings.streamyStatsMovieRecommendations ||
-            settings.streamyStatsSeriesRecommendations ||
-            settings.streamyStatsPromotedWatchlists;
-          const streamystatsSections =
-            index === streamystatsIndex && hasStreamystatsContent ? (
-              <View
-                key='streamystats-sections'
-                className='flex flex-col space-y-4'
-              >
-                {settings.streamyStatsMovieRecommendations && (
-                  <StreamystatsRecommendations
-                    title={t(
-                      "home.settings.plugins.streamystats.recommended_movies",
-                    )}
-                    type='Movie'
-                    enabled={allHighPriorityLoaded}
-                  />
-                )}
-                {settings.streamyStatsSeriesRecommendations && (
-                  <StreamystatsRecommendations
-                    title={t(
-                      "home.settings.plugins.streamystats.recommended_series",
-                    )}
-                    type='Series'
-                    enabled={allHighPriorityLoaded}
-                  />
-                )}
-                {settings.streamyStatsPromotedWatchlists && (
-                  <StreamystatsPromotedWatchlists
-                    enabled={allHighPriorityLoaded}
-                  />
-                )}
-              </View>
-            ) : null;
-          if (section.type === "InfiniteScrollingCollectionList") {
-            const isHighPriority = section.priority === 1;
-            const handleSeeAll = section.parentId
-              ? () => {
-                  router.push({
-                    pathname: "/(auth)/(tabs)/(libraries)/[libraryId]",
-                    params: {
-                      libraryId: section.parentId!,
-                      sortBy: SortByOption.DateCreated,
-                      sortOrder: SortOrderOption.Descending,
-                    },
-                  } as any);
-                }
-              : undefined;
-            return (
-              <View key={index} className='flex flex-col space-y-4'>
-                <InfiniteScrollingCollectionList
-                  title={section.title}
-                  queryKey={section.queryKey}
-                  queryFn={section.queryFn}
-                  orientation={section.orientation}
-                  hideIfEmpty
-                  pageSize={section.pageSize}
-                  enabled={isHighPriority || allHighPriorityLoaded}
-                  onLoaded={
-                    isHighPriority
-                      ? () => markSectionLoaded(section.queryKey)
-                      : undefined
-                  }
-                  onPressSeeAll={handleSeeAll}
-                  showParentTitle={section.showParentTitle}
-                />
-                {streamystatsSections}
-              </View>
-            );
-          }
-          if (section.type === "MediaListSection") {
-            return (
-              <View key={index} className='flex flex-col space-y-4'>
-                <MediaListSection
-                  queryKey={section.queryKey}
-                  queryFn={section.queryFn}
-                />
-                {streamystatsSections}
-              </View>
-            );
-          }
-          return null;
-        })}
-      </View>
-    </ScrollView>
+    />
   );
 };
 
