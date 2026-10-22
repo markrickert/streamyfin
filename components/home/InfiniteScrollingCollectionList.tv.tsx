@@ -4,6 +4,7 @@ import {
   type QueryFunction,
   type QueryKey,
   useInfiniteQuery,
+  useQueryClient,
 } from "@tanstack/react-query";
 import { useSegments } from "expo-router";
 import React, { useCallback, useMemo, useRef } from "react";
@@ -24,6 +25,7 @@ import { useScaledTVTypography } from "@/constants/TVTypography";
 import useRouter from "@/hooks/useAppRouter";
 import { useTVItemActionModal } from "@/hooks/useTVItemActionModal";
 import { useSettings } from "@/utils/atoms/settings";
+import { itemPageQueryKey } from "@/utils/jellyfin/itemFields";
 import { recentlyAddedSeeAllParams } from "@/utils/library/seeAll";
 import { scaleSize } from "@/utils/scaleSize";
 
@@ -136,6 +138,7 @@ const InfiniteScrollingCollectionListComponent: React.FC<Props> = ({
   const ITEM_GAP = sizes.gaps.item;
   const effectivePageSize = Math.max(1, pageSize);
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { showItemActions } = useTVItemActionModal();
   const segments = useSegments();
   const from = (segments as string[])[2] || "(home)";
@@ -194,9 +197,18 @@ const InfiniteScrollingCollectionListComponent: React.FC<Props> = ({
   const handleItemPress = useCallback(
     (item: BaseItemDto) => {
       const navigation = getItemNavigation(item, from);
+      // Hand the detail page the item this card already holds, so it draws at
+      // once. updatedAt 0 keeps it stale, so the page still refetches the full
+      // item.
+      if (navigation.pathname === "/items/page" && item.Id) {
+        const key = itemPageQueryKey(item.Id);
+        if (queryClient.getQueryData(key) === undefined) {
+          queryClient.setQueryData(key, item, { updatedAt: 0 });
+        }
+      }
       router.push(navigation as any);
     },
-    [from, router],
+    [from, router, queryClient],
   );
 
   const handleEndReached = useCallback(() => {

@@ -1,7 +1,6 @@
-import { ItemFields } from "@jellyfin/sdk/lib/generated-client/models";
 import { useLocalSearchParams } from "expo-router";
 import type React from "react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, View } from "react-native";
 import Animated, {
@@ -13,11 +12,14 @@ import { Text } from "@/components/common/Text";
 import { ItemContent } from "@/components/ItemContent";
 import { useItemQuery } from "@/hooks/useItemQuery";
 import { OfflineModeProvider } from "@/providers/OfflineModeProvider";
+import { ITEM_PAGE_EXCLUDED_FIELDS } from "@/utils/jellyfin/itemFields";
 
 const ItemContentSkeletonTV = Platform.isTV
   ? require("@/components/ItemContentSkeleton.tv").ItemContentSkeletonTV
   : null;
 
+// Covered by components/item/ItemPage.test.tsx and ItemPage.perf-test.tsx,
+// since a spec under app/ would become a route.
 const Page: React.FC = () => {
   const { id } = useLocalSearchParams() as { id: string };
   const { t } = useTranslation();
@@ -31,16 +33,25 @@ const Page: React.FC = () => {
     data: item,
     isError,
     isLoading,
-  } = useItemQuery(id, isOffline, undefined, [
-    ItemFields.MediaSources,
-    ItemFields.MediaSourceCount,
-    ItemFields.MediaStreams,
-  ]);
+  } = useItemQuery(id, isOffline, undefined, ITEM_PAGE_EXCLUDED_FIELDS);
 
   // Lazily preload item with full media sources in background — never cache
   const { data: itemWithSources } = useItemQuery(id, isOffline, undefined, [], {
     gcTime: 0,
   });
+
+  // On TV the first frame is only the skeleton, so the push is not held up by
+  // mounting the whole content tree; the content follows once the screen is up.
+  const [mounted, setMounted] = useState(!Platform.isTV);
+  useEffect(() => {
+    if (mounted) return;
+    // The timeout keeps the content coming if the thread never goes idle.
+    const handle = requestIdleCallback(() => setMounted(true), {
+      timeout: 500,
+    });
+    return () => cancelIdleCallback(handle);
+  }, [mounted]);
+  const contentReady = !!item && mounted;
 
   const opacity = useSharedValue(1);
   const animatedStyle = useAnimatedStyle(() => {
@@ -51,12 +62,12 @@ const Page: React.FC = () => {
 
   // Fast fade out when item loads (no setTimeout delay)
   useEffect(() => {
-    if (item) {
+    if (contentReady) {
       opacity.value = withTiming(0, { duration: 150 });
     } else {
       opacity.value = withTiming(1, { duration: 150 });
     }
-  }, [item, opacity]);
+  }, [contentReady, opacity]);
 
   if (isError)
     return (
@@ -68,15 +79,18 @@ const Page: React.FC = () => {
   return (
     <OfflineModeProvider isOffline={isOffline}>
       <View className='flex flex-1 relative'>
-        {/* Always render ItemContent - it handles loading state internally on TV */}
-        <ItemContent
-          item={item}
-          itemWithSources={itemWithSources}
-          isLoading={isLoading}
-        />
+        {/* On TV the skeleton overlay below covers the wait, so the content
+            mounts once there is an item to draw and the screen is up. */}
+        {(!Platform.isTV || contentReady) && (
+          <ItemContent
+            item={item}
+            itemWithSources={itemWithSources}
+            isLoading={isLoading}
+          />
+        )}
 
         {/* Skeleton overlay - fades out when content loads */}
-        {!item && (
+        {!contentReady && (
           <Animated.View
             pointerEvents={"none"}
             style={[animatedStyle]}
