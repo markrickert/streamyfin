@@ -75,6 +75,8 @@ jest.mock("@/modules", () => {
 });
 
 beforeEach(() => {
+  // The unit setup does this for the unit specs; this config replaces it.
+  require("@/test-utils/googleCastModule").fakeCast.reset();
   jest.useFakeTimers({ doNotFake: ["performance"] });
 });
 

@@ -202,9 +202,13 @@
   "jest": {
     "preset": "jest-expo",
     "globalSetup": "<rootDir>/test-utils/timeZone.ts",
+    "setupFilesAfterEnv": [
+      "<rootDir>/test-utils/unitSetup.ts"
+    ],
     "moduleNameMapper": {
       "^tsx/cjs$": "<rootDir>/test-utils/tsxRequireHook.ts",
-      "^expo-router$": "<rootDir>/test-utils/expoRouterModule.ts"
+      "^expo-router$": "<rootDir>/test-utils/expoRouterModule.ts",
+      "^react-native-google-cast$": "<rootDir>/test-utils/googleCastModule.ts"
     },
     "transformIgnorePatterns": [
       "node_modules/(?!(.bun|(jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/.*|@jellyfin/sdk|@shopify/flash-list|native-base|react-native-svg))"
