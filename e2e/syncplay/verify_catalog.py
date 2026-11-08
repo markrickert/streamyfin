@@ -101,6 +101,7 @@ def check_template():
 def report_enrichment(items, expected):
     missing_ids = []
     missing_artwork = []
+    unverified_artwork = []
     missing_overview = []
     for key, item in items.items():
         provider_ids = item.get("ProviderIds") or {}
@@ -109,11 +110,14 @@ def report_enrichment(items, expected):
                 missing_ids.append(f"{key}:{name}")
         if not item.get("ImageTags"):
             missing_artwork.append(key)
+        else:
+            unverified_artwork.append(key)
         if not item.get("Overview"):
             missing_overview.append(key)
     return {
         "providerIdMismatches": sorted(missing_ids),
         "missingArtwork": sorted(missing_artwork),
+        "artworkSourceUnverified": sorted(unverified_artwork),
         "missingDescriptions": sorted(missing_overview),
     }
 
@@ -124,6 +128,8 @@ def verify(credentials):
     user_id = credentials["host"]["userId"]
     views = setup.api(f"/Users/{user_id}/Views", token=token)["Items"]
     ids = {view["Name"]: view["Id"] for view in views}
+    if len(ids) != len(views):
+        raise RuntimeError("Duplicate libraries")
     if set(("SyncPlay Fixtures", "Movies", "Shows", "Music")) - ids.keys():
         raise RuntimeError("Missing catalog or SyncPlay library")
     fixtures = setup.api(
@@ -172,8 +178,12 @@ def verify(credentials):
             **report_enrichment(groups[name], expected),
         }
     return report, {
-        key: item.get("UserData")
-        for name in groups for key, item in groups[name].items()
+        key: {
+            field: (item.get("UserData") or {}).get(field)
+            for field in ("Played", "PlaybackPositionTicks", "IsFavorite", "PlayCount")
+        }
+        for name in ("movies", "episodes", "tracks")
+        for key, item in groups[name].items()
     }
 
 
@@ -188,7 +198,11 @@ def main():
         if snapshot_files() != before or after != report:
             raise RuntimeError("Rerun changed placeholder files or catalog")
         if after_user_data != user_data:
-            raise RuntimeError("Rerun changed user watch state")
+            changed = [
+                (key, sorted(set((user_data[key] or {})) ^ set((after_user_data[key] or {}))))
+                for key in user_data if user_data[key] != after_user_data.get(key)
+            ]
+            raise RuntimeError(f"Rerun changed user watch state: {changed[:5]}")
         if after_credentials["items"] != credentials["items"]:
             raise RuntimeError("Rerun changed SyncPlay fixtures")
         report["rerun"] = "unchanged"

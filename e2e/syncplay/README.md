@@ -47,12 +47,15 @@ python3 e2e/syncplay/export_inventory.py
 ```sh
 python3 e2e/syncplay/verify_catalog.py
 python3 e2e/syncplay/verify_catalog.py --rerun
+python3 e2e/syncplay/offline_check.py
 ```
 
 Compares the scanned libraries against the committed snapshot and checks reruns
-stay unchanged. Missing online artwork, descriptions, or provider IDs are
+stay unchanged. Absent image tags, descriptions, or mismatched provider IDs are
 reported as warnings, not failures; provider IDs on scanned items come from the
 local NFO/tag files and do not by themselves prove remote enrichment ran.
+Image tags may come from generated black frames; `artworkSourceUnverified`
+reports those separately from absent image tags.
 
 Setup tests run against a stubbed Jellyfin (no Docker needed):
 
@@ -61,9 +64,8 @@ python3 e2e/syncplay/setup.test.py
 python3 e2e/syncplay/export_inventory.test.py
 ```
 
-A fully offline variant (provider egress blocked by an isolated Docker network)
-was verified externally; the manifest fallback identities hold without network
-access.
+`offline_check.py` starts a disposable internal-network server and cleans it up;
+needs Docker and FFmpeg.
 
 ## Controller against a live server
 
