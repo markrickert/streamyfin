@@ -119,6 +119,12 @@ def report_enrichment(items, expected):
         "missingArtwork": sorted(missing_artwork),
         "artworkSourceUnverified": sorted(unverified_artwork),
         "missingDescriptions": sorted(missing_overview),
+        "gapCounts": {
+            "providerIdMismatches": len(missing_ids),
+            "missingArtwork": len(missing_artwork),
+            "artworkSourceUnverified": len(unverified_artwork),
+            "missingDescriptions": len(missing_overview),
+        },
     }
 
 

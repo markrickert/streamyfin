@@ -95,20 +95,7 @@ def main():
                 if result.returncode:
                     raise RuntimeError("Offline catalog verification failed: " + result.stderr)
                 report = json.loads(result.stdout)
-                print(json.dumps({
-                    "offlineCatalog": {name: report[name]["scanned"] for name in (
-                        "movies", "shows", "episodes", "tracks", "artists", "albums"
-                    )},
-                    "rerun": report["rerun"],
-                    "missingArtwork": {
-                        name: len(entry["missingArtwork"])
-                        for name, entry in report.items() if isinstance(entry, dict)
-                    },
-                    "missingDescriptions": {
-                        name: len(entry["missingDescriptions"])
-                        for name, entry in report.items() if isinstance(entry, dict)
-                    },
-                }, indent=2))
+                print(json.dumps(report, indent=2))
             finally:
                 server.shutdown()
                 server.server_close()
