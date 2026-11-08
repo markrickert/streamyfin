@@ -15,7 +15,8 @@
       "!e2e/syncplay/artifacts",
       "!docs/jellyfin-openapi-stable.json",
       "!**/*.svg",
-      "!.reassure"
+      "!.reassure",
+      "!.scratchpad"
     ]
   },
   "linter": {

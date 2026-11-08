@@ -8,7 +8,11 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type Api, Jellyfin } from "@jellyfin/sdk";
-import { getSessionApi, getUserApi } from "@jellyfin/sdk/lib/utils/api";
+import {
+  getAuthenticationApi,
+  getSessionApi,
+  getUserApi,
+} from "@jellyfin/sdk/lib/utils/api";
 import axios from "axios";
 import { SyncPlayController } from "../../utils/syncplay/controller";
 import { createSyncPlayTransport } from "../../utils/syncplay/transport";
@@ -213,10 +217,10 @@ async function client(name: string, label: string) {
     }
     return response;
   });
-  const response = await getUserApi(api).authenticateUserByName({
+  const response = await getAuthenticationApi(api).authenticateUserByName({
     authenticateUserByName: { Username: name, Pw: credentials.password },
   });
-  api.accessToken = response.data.AccessToken ?? "";
+  api.update({ accessToken: response.data.AccessToken ?? "" });
   await getSessionApi(api).postFullCapabilities({
     clientCapabilitiesDto: {
       PlayableMediaTypes: ["Video"],

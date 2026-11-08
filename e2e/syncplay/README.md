@@ -11,6 +11,10 @@ python3 e2e/syncplay/setup.py
 
 The script starts the official `jellyfin/jellyfin:10.11.11` image, finishes onboarding,
 creates two SyncPlay enabled users and scans three generated two minute H.264/AAC clips.
+It also creates `Movies`, `Shows` and `Music` libraries from the committed
+`inventory.json` snapshot, seeded with generated 20 second black/silent placeholders
+under `.state/catalog/`. The first scan enriches every entry online, so it can take
+around half an hour; reruns are incremental.
 It binds to the host loopback interface only, touches no other container or media, and is
 safe to rerun.
 
@@ -22,6 +26,44 @@ safe to rerun.
 
 `.state/` and `artifacts/` are gitignored. The credentials belong to this throwaway
 server and nothing else.
+
+## Inventory snapshot
+
+`inventory.json` is a frozen, reviewable snapshot of the hosted demo's catalog
+identity (keys, titles, relationships, provider IDs). It contains no media,
+descriptions, artwork, or credentials. Regenerating it is a maintainer-only,
+one-time export that needs hosted-demo access supplied through the environment;
+normal setup never contacts the hosted demo:
+
+```sh
+HOSTED_DEMO_URL="https://demo.example" \
+HOSTED_DEMO_USER="your-username" \
+HOSTED_DEMO_PASSWORD="your-password" \
+python3 e2e/syncplay/export_inventory.py
+```
+
+## Verifying the catalog
+
+```sh
+python3 e2e/syncplay/verify_catalog.py
+python3 e2e/syncplay/verify_catalog.py --rerun
+```
+
+Compares the scanned libraries against the committed snapshot and checks reruns
+stay unchanged. Missing online artwork, descriptions, or provider IDs are
+reported as warnings, not failures; provider IDs on scanned items come from the
+local NFO/tag files and do not by themselves prove remote enrichment ran.
+
+Setup tests run against a stubbed Jellyfin (no Docker needed):
+
+```sh
+python3 e2e/syncplay/setup.test.py
+python3 e2e/syncplay/export_inventory.test.py
+```
+
+A fully offline variant (provider egress blocked by an isolated Docker network)
+was verified externally; the manifest fallback identities hold without network
+access.
 
 ## Controller against a live server
 
