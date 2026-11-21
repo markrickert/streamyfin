@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react-native";
 import { getDefaultStore } from "jotai";
 import { useState } from "react";
+import { StyleSheet } from "react-native";
 import { prefetchServerImage } from "@/components/common/ServerImage";
 import {
   TV_BACKDROP_CROSSFADE_MS,
@@ -18,6 +19,7 @@ import { apiAtom, cacheVersionAtom } from "@/providers/JellyfinProvider";
 import type { makeApi } from "@/test-utils/jellyfinApi";
 import { SortByOption, SortOrderOption } from "@/utils/atoms/filters";
 import type { Home as HomeLayout } from "@/utils/atoms/settings";
+import { scaleSize } from "@/utils/scaleSize";
 import { Home } from "./Home.tv";
 import { resetHomeInitialFocus } from "./useHomeInitialFocus";
 
@@ -69,6 +71,7 @@ jest.mock("@/components/tv/TVPosterCard", () => {
 
 jest.mock("@/utils/atoms/settings", () => ({
   TVTypographyScale: { Default: "default" },
+  tvTypographyScaleAtom: jest.requireActual("jotai").atom("default"),
   useSettings: () => ({
     settings: mockSettings,
     updateSettings: () => {},
@@ -227,6 +230,38 @@ const Wrapper = ({ children }: { children: React.ReactNode }) => {
  */
 const card = (itemId: string) =>
   screen.getByTestId(new RegExp(`/Items/${itemId}/Images/(?!Backdrop)`));
+
+/**
+ * Lays Home out the way a device would: the scroll view with a viewport this
+ * tall, scrolled to `offset`, and every mounted row 400 points apart.
+ * Rows mount as layout and scroll events report them near the view, one per
+ * pass, so this runs passes until none mounts another.
+ */
+const layoutHome = async (viewport: number, offset = 0) => {
+  const scrollView = screen.getByTestId("home-scroll");
+  await act(async () => {
+    fireEvent(scrollView, "layout", {
+      nativeEvent: { layout: { height: viewport } },
+    });
+    fireEvent.scroll(scrollView, {
+      nativeEvent: {
+        contentOffset: { y: offset },
+        layoutMeasurement: { height: viewport },
+      },
+    });
+  });
+  for (let pass = 0; pass < 12; pass++) {
+    const rows = screen.queryAllByTestId(/^home-row-/);
+    await act(async () => {
+      rows.forEach((row, index) => {
+        fireEvent(row, "layout", {
+          nativeEvent: { layout: { x: 0, y: index * 400, height: 300 } },
+        });
+      });
+    });
+    if (screen.queryAllByTestId(/^home-row-/).length === rows.length) return;
+  }
+};
 
 const withSettings = (overrides: Partial<HomeSettings>) => {
   mockSettings = { ...defaultSettings, ...overrides };
@@ -457,9 +492,10 @@ describe("Home.tv behaviours", () => {
     });
 
     await render(<Home />, { wrapper: Wrapper });
+    await screen.findByText("home.recently_added_in:Movies");
+    await layoutHome(10000);
 
     // Wait for Recently Added rows to appear
-    await screen.findByText("home.recently_added_in:Movies");
     await screen.findByText("home.recently_added_in:Shows");
 
     // Verify streamystats recommendation row is rendered
@@ -488,6 +524,93 @@ describe("Home.tv behaviours", () => {
     );
   });
 
+  // Every row mounted, and fetched, at once however far below the screen.
+  test("Home mounts its first rows, and the next as the screen scrolls toward it", async () => {
+    withSettings({ showHeroCarousel: false });
+
+    await render(<Home />, { wrapper: Wrapper });
+    await screen.findByText("home.recently_added_in:Movies");
+
+    // A 500 point screen at the top sees one row and a screen below it.
+    await layoutHome(500);
+    expect(screen.queryAllByTestId(/^home-row-/)).toHaveLength(3);
+    expect(screen.queryByText("home.recently_added_in:Shows")).toBeNull();
+
+    await layoutHome(500, 600);
+    expect(
+      await screen.findByText("home.recently_added_in:Shows"),
+    ).toBeTruthy();
+    expect(screen.queryAllByTestId(/^home-row-/).length).toBeGreaterThan(3);
+  });
+
+  // A row that has not loaded is nearly empty, so judged by its measured
+  // height every row below counted as near the view, and all of them mounted
+  // and fetched at once.
+  test("rows that are still empty do not pull the rows below them in", async () => {
+    withSettings({ showHeroCarousel: false });
+
+    await render(<Home />, { wrapper: Wrapper });
+    await screen.findByText("home.recently_added_in:Movies");
+
+    // A screen half as tall as the shortest row, so one row fills it and the next
+    // screen below it.
+    const shortestRow = (scaleSize(440) * 9) / 16 + scaleSize(24);
+    const scrollView = screen.getByTestId("home-scroll");
+    await act(async () => {
+      fireEvent(scrollView, "layout", {
+        nativeEvent: { layout: { height: shortestRow / 2 } },
+      });
+      for (let pass = 0; pass < 8; pass++) {
+        screen.queryAllByTestId(/^home-row-/).forEach((row, index) => {
+          fireEvent(row, "layout", {
+            nativeEvent: { layout: { x: 0, y: index, height: 0 } },
+          });
+        });
+      }
+    });
+
+    expect(screen.queryAllByTestId(/^home-row-/)).toHaveLength(3);
+  });
+
+  test("Home mounts every row once the screen reaches them", async () => {
+    withSettings({ showHeroCarousel: false });
+
+    await render(<Home />, { wrapper: Wrapper });
+    await screen.findByText("home.recently_added_in:Movies");
+    await layoutHome(10000);
+
+    expect(
+      await screen.findByText("home.recently_added_in:Shows"),
+    ).toBeTruthy();
+    expect(await screen.findByText("home.suggested_movies")).toBeTruthy();
+  });
+
+  // The glow was a shadow on a view without a background, which iOS can only
+  // draw in an offscreen pass on every focus animation. With an opaque,
+  // rounded background React Native gives the layer a shadow path instead.
+  test("a focused poster's glow sits on an opaque, rounded layer", async () => {
+    withSettings({ showHeroCarousel: false });
+
+    await render(<Home />, { wrapper: Wrapper });
+    await screen.findByText("Resume 0");
+    await act(async () => {
+      fireEvent(card("Resume-0"), "focus");
+    });
+
+    type Node = ReturnType<typeof screen.toJSON>;
+    const glowStyles = (node: Node | string): any[] => {
+      if (!node || typeof node === "string") return [];
+      if (Array.isArray(node)) return node.flatMap(glowStyles);
+      const style = StyleSheet.flatten(node.props.style);
+      const own = style?.shadowOpacity > 0 ? [style] : [];
+      return [...own, ...(node.children ?? []).flatMap(glowStyles)];
+    };
+    const glows = glowStyles(screen.toJSON());
+    expect(glows).toHaveLength(1);
+    expect(glows[0].backgroundColor).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(glows[0].borderRadius).toBeGreaterThan(0);
+  });
+
   // The backdrop's focus state used to live in Home, so each focus move
   // re-rendered the whole screen 300 ms later.
   test("a focus move does not re-render the Home screen", async () => {
@@ -498,6 +621,8 @@ describe("Home.tv behaviours", () => {
     });
 
     await render(<Home />, { wrapper: Wrapper });
+    await screen.findByText("home.recently_added_in:Movies");
+    await layoutHome(10000);
     await screen.findByText(
       "home.settings.plugins.streamystats.recommended_movies",
     );
