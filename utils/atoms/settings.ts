@@ -11,6 +11,7 @@ import {
 } from "@jellyfin/sdk/lib/generated-client";
 import { isAxiosError } from "axios";
 import { atom, useAtom, useAtomValue, useStore } from "jotai";
+import { selectAtom } from "jotai/utils";
 import { useCallback, useEffect } from "react";
 import { Platform } from "react-native";
 import {
@@ -1028,6 +1029,17 @@ export const effectiveSettingsAtom = atom<Settings>((get) =>
     defaultValues,
     normalizePluginValue,
   ),
+);
+
+/**
+ * The TV text and card scale alone. Every TV card and row reads it, and
+ * `useSettings()` re-renders its caller on any settings write, so a component
+ * that needs only the scale subscribes here instead: the first visit to the
+ * Settings page seeds the settings, and that re-rendered every card on Home.
+ */
+export const tvTypographyScaleAtom = selectAtom(
+  effectiveSettingsAtom,
+  (settings) => settings.tvTypographyScale,
 );
 
 /**

@@ -1,4 +1,9 @@
-import { TVTypographyScale, useSettings } from "@/utils/atoms/settings";
+import { useAtomValue } from "jotai";
+import { useMemo } from "react";
+import {
+  TVTypographyScale,
+  tvTypographyScaleAtom,
+} from "@/utils/atoms/settings";
 import { scaleSize } from "@/utils/scaleSize";
 
 /**
@@ -40,6 +45,20 @@ export const TV_GRID_LOAD_MORE_DISTANCE = 600;
  * of every card it crosses.
  */
 export const TV_BACKDROP_DEBOUNCE_MS = 300;
+
+/**
+ * Rows the TV Home screen mounts before the user scrolls. A mounted row
+ * fetches its items and holds its cards' artwork, so the rest wait until the
+ * screen scrolls toward them.
+ */
+export const TV_HOME_INITIAL_ROWS = 3;
+
+/**
+ * How many screen heights of mounted rows Home keeps below the view. The
+ * remote can only focus a row that exists, so the next one must already be
+ * there when focus reaches the last visible row.
+ */
+export const TV_HOME_ROWS_AHEAD_SCREENS = 1;
 
 /** How long the TV Home backdrop takes to crossfade to the next item's art. */
 export const TV_BACKDROP_CROSSFADE_MS = 500;
@@ -147,33 +166,35 @@ export type ScaledTVSizes = {
  * <View style={{ width: sizes.posters.poster, marginRight: sizes.gaps.item }}>
  */
 export const useScaledTVSizes = (): ScaledTVSizes => {
-  const { settings } = useSettings();
-  const scale =
-    sizeScaleMultipliers[settings.tvTypographyScale] ??
-    sizeScaleMultipliers[TVTypographyScale.Default];
+  const typographyScale = useAtomValue(tvTypographyScaleAtom);
+  return useMemo(() => {
+    const scale =
+      sizeScaleMultipliers[typographyScale] ??
+      sizeScaleMultipliers[TVTypographyScale.Default];
 
-  return {
-    posters: {
-      poster: Math.round(scaleSize(TVPosterSizes.poster) * scale),
-      landscape: Math.round(scaleSize(TVPosterSizes.landscape) * scale),
-      episode: Math.round(scaleSize(TVPosterSizes.episode) * scale),
-    },
-    gaps: {
-      item: Math.round(scaleSize(TVGaps.item) * scale),
-      section: Math.round(scaleSize(TVGaps.section) * scale),
-      small: Math.round(scaleSize(TVGaps.small) * scale),
-      large: Math.round(scaleSize(TVGaps.large) * scale),
-    },
-    padding: {
-      // Static: matches the native tvOS search bar inset, which is a fixed
-      // point value and does not change with the typography scale setting.
-      horizontal: TVPadding.horizontal,
-      scale: Math.round(scaleSize(TVPadding.scale) * scale),
-      vertical: Math.round(scaleSize(TVPadding.vertical) * scale),
-      heroHeight: TVPadding.heroHeight * scale,
-    },
-    animation: TVAnimation,
-  };
+    return {
+      posters: {
+        poster: Math.round(scaleSize(TVPosterSizes.poster) * scale),
+        landscape: Math.round(scaleSize(TVPosterSizes.landscape) * scale),
+        episode: Math.round(scaleSize(TVPosterSizes.episode) * scale),
+      },
+      gaps: {
+        item: Math.round(scaleSize(TVGaps.item) * scale),
+        section: Math.round(scaleSize(TVGaps.section) * scale),
+        small: Math.round(scaleSize(TVGaps.small) * scale),
+        large: Math.round(scaleSize(TVGaps.large) * scale),
+      },
+      padding: {
+        // Static: matches the native tvOS search bar inset, which is a fixed
+        // point value and does not change with the typography scale setting.
+        horizontal: TVPadding.horizontal,
+        scale: Math.round(scaleSize(TVPadding.scale) * scale),
+        vertical: Math.round(scaleSize(TVPadding.vertical) * scale),
+        heroHeight: TVPadding.heroHeight * scale,
+      },
+      animation: TVAnimation,
+    };
+  }, [typographyScale]);
 };
 
 /**

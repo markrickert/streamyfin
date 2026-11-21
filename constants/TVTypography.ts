@@ -1,4 +1,9 @@
-import { TVTypographyScale, useSettings } from "@/utils/atoms/settings";
+import { useAtomValue } from "jotai";
+import { useMemo } from "react";
+import {
+  TVTypographyScale,
+  tvTypographyScaleAtom,
+} from "@/utils/atoms/settings";
 import { scaleSize } from "@/utils/scaleSize";
 
 /**
@@ -60,16 +65,17 @@ export type ScaledTVTypography = {
  * Use this instead of the static TVTypography constant for dynamic scaling.
  */
 export const useScaledTVTypography = (): ScaledTVTypography => {
-  const { settings } = useSettings();
-  const scale =
-    scaleMultipliers[settings.tvTypographyScale] ??
-    scaleMultipliers[TVTypographyScale.Default];
-
-  return {
-    display: Math.round(scaleSize(TVTypography.display) * scale),
-    title: Math.round(scaleSize(TVTypography.title) * scale),
-    heading: Math.round(scaleSize(TVTypography.heading) * scale),
-    body: Math.round(scaleSize(TVTypography.body) * scale),
-    callout: Math.round(scaleSize(TVTypography.callout) * scale),
-  };
+  const typographyScale = useAtomValue(tvTypographyScaleAtom);
+  return useMemo(() => {
+    const scale =
+      scaleMultipliers[typographyScale] ??
+      scaleMultipliers[TVTypographyScale.Default];
+    return {
+      display: Math.round(scaleSize(TVTypography.display) * scale),
+      title: Math.round(scaleSize(TVTypography.title) * scale),
+      heading: Math.round(scaleSize(TVTypography.heading) * scale),
+      body: Math.round(scaleSize(TVTypography.body) * scale),
+      callout: Math.round(scaleSize(TVTypography.callout) * scale),
+    };
+  }, [typographyScale]);
 };
