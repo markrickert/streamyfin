@@ -50,3 +50,20 @@ export const BACKDROP_IMAGE_QUALITY = 80;
  * for 90 on all of them.
  */
 export const IMAGE_QUALITY = 90;
+
+/**
+ * Decoded bytes the TV image memory cache holds on a 1920x1080 pixel screen:
+ * one Home screen of cards (three rows of ten, 200x300 posters decoding to
+ * 240 KB each, 300x450 at the largest text scale) with room to spare.
+ */
+const TV_IMAGE_MEMORY_CACHE_1080P_BYTES = 16 * 1024 * 1024;
+
+/**
+ * Memory cache cap for TV, scaled by the screen's pixel count: card artwork
+ * follows the pixel density, so a 4K screen decodes the same cards to four
+ * times the bytes and a fixed cap would hold a quarter of a screen.
+ *
+ * @param screenWidthPx - The screen's width in physical pixels.
+ */
+export const tvImageMemoryCacheBytes = (screenWidthPx: number) =>
+  Math.round(TV_IMAGE_MEMORY_CACHE_1080P_BYTES * (screenWidthPx / 1920) ** 2);

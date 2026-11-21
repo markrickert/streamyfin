@@ -118,6 +118,9 @@ const HeroCard: React.FC<HeroCardProps> = React.memo(
             shadowOffset: { width: 0, height: 0 },
             shadowOpacity: focused ? 0.6 : 0,
             shadowRadius: focused ? scaleSize(20) : 0,
+            // Opaque, so iOS derives the shadow's path from the corner radius
+            // instead of rendering the glow offscreen on every focus.
+            backgroundColor: "#1a1a1a",
           }}
         >
           {posterUrl ? (

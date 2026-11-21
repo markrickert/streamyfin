@@ -154,7 +154,10 @@ const TVPosterCardComponent: React.FC<TVPosterCardProps> = ({
             height: width / aspectRatio,
             preferEpisodeImage,
           })
-        : resolveItemImageUrl(api, item, "poster", { width });
+        : resolveItemImageUrl(api, item, "poster", {
+            width,
+            height: width / aspectRatio,
+          });
     return { url: resolved?.url ?? null, blurhash: resolved?.ref.blurhash };
   }, [
     api,
@@ -570,6 +573,11 @@ const TVPosterCardComponent: React.FC<TVPosterCardProps> = ({
             shadowOffset: { width: 0, height: 0 },
             shadowOpacity: focused ? 0.3 : 0,
             shadowRadius: focused ? scaleSize(12) : 0,
+            // An opaque background with the card's corner radius lets iOS
+            // derive the shadow's path; without one the glow is rendered
+            // offscreen from the content's alpha on every focus animation.
+            borderRadius: scaleSize(24),
+            backgroundColor: "#1a1a1a",
           }}
         >
           {renderPosterImage()}

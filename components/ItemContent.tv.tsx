@@ -601,15 +601,17 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
     // The cast cards, and whether the text line names the cast instead.
     const { cards: fullCast, castInText } = useTVCast(item);
 
-    // Series/Season image URLs for episodes
+    // Series/Season image URLs for episodes, drawn as 10:15 poster cards.
+    const seriesPosterCardHeight = (sizes.posters.poster * 15) / 10;
     const seriesImageUrl = useMemo(
       () =>
         item?.Type === "Episode"
           ? getRelatedPosterUrl(api, item, "seriesPrimary", {
               width: sizes.posters.poster,
+              height: seriesPosterCardHeight,
             })
           : null,
-      [api, item, sizes.posters.poster],
+      [api, item, sizes.posters.poster, seriesPosterCardHeight],
     );
 
     const seasonImageUrl = useMemo(
@@ -617,9 +619,10 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
         item?.Type === "Episode"
           ? getRelatedPosterUrl(api, item, "seasonPrimary", {
               width: sizes.posters.poster,
+              height: seriesPosterCardHeight,
             })
           : null,
-      [api, item, sizes.posters.poster],
+      [api, item, sizes.posters.poster, seriesPosterCardHeight],
     );
 
     // Prefer the episode's still unless showSeriesPosterOnEpisode selects the

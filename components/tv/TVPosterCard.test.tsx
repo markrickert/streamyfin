@@ -120,6 +120,25 @@ describe("the artwork a card requests", () => {
     expect(image.props.testID).toContain("fillWidth=600&fillHeight=400&");
   });
 
+  test("a vertical card requests the poster box it draws", async () => {
+    await render(
+      <TVPosterCard
+        item={{
+          Id: "m1",
+          Name: "Film",
+          Type: "Movie",
+          ImageTags: { Primary: "poster-tag" },
+        }}
+        orientation='vertical'
+        onPress={() => {}}
+      />,
+    );
+
+    const [image] = images();
+    expect(image.props.testID).toContain("/Items/m1/Images/Primary?");
+    expect(image.props.testID).toContain("fillWidth=400&fillHeight=600&");
+  });
+
   test.each(["horizontal", "vertical"] as const)(
     "an item without image tags draws the placeholder and requests nothing (%s)",
     async (orientation) => {
