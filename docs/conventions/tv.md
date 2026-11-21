@@ -113,7 +113,9 @@ issue. Four rules keep it away:
    above the `FlatList` rather than as `ListHeaderComponent`, and do not wrap it in a
    `ScrollView`: two scrollable containers fight over focus.
 
-Reference implementation: `app/(auth)/(tabs)/(libraries)/[libraryId].tsx`.
+Reference implementation: `app/(auth)/(tabs)/(libraries)/[libraryId].tsx`. Its toolbar is
+the list's `ListHeaderComponent`, an exception to rule 4: a grid that grows must be
+virtualized, and a fixed toolbar would take screen height from it.
 
 ## Tab roots leave the focus on the tab bar
 

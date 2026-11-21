@@ -132,7 +132,13 @@ jest.mock("@/components/library/TVLibraryToolbar", () => ({
   TVLibraryToolbar: () => null,
 }));
 jest.mock("@/components/tv", () => ({ TVFocusablePoster: () => null }));
-jest.mock("@/components/tv/TVPosterCard", () => ({ TVPosterCard: () => null }));
+jest.mock("@/components/tv/TVPosterCard", () => {
+  const { createElement } = require("react");
+  const { View } = require("react-native");
+  return {
+    TVPosterCard: () => createElement(View, { testID: "tv-poster-card" }),
+  };
+});
 
 const LIBRARY_ID = "f137a2dd21bbc1b99aa5c0f6bf02a805";
 
@@ -256,22 +262,38 @@ test("keeps left and right presses inside the TV grid", async () => {
     props?: Record<string, unknown>;
     children?: (Node | string)[] | null;
   };
-  const { StyleSheet } = require("react-native");
-  const wrapping = (node: Node | Node[] | string | null): Node[] => {
+  const trapping = (node: Node | Node[] | string | null): Node[] => {
     if (!node || typeof node === "string") return [];
-    if (Array.isArray(node)) return node.flatMap(wrapping);
-    const self =
-      StyleSheet.flatten(node.props?.style)?.flexWrap === "wrap" ? [node] : [];
-    return [...self, ...(node.children ?? []).flatMap(wrapping)];
+    if (Array.isArray(node)) return node.flatMap(trapping);
+    const self = node.props?.trapFocusLeft ? [node] : [];
+    return [...self, ...(node.children ?? []).flatMap(trapping)];
   };
   // The grid renders once the items arrive.
   await waitFor(() =>
-    expect(wrapping(screen.toJSON() as Node)).not.toHaveLength(0),
+    expect(screen.queryAllByTestId("tv-poster-card")).toHaveLength(3),
   );
-  const [grid] = wrapping(screen.toJSON() as Node);
+  const [grid] = trapping(screen.toJSON() as Node);
   expect(grid?.props).toEqual(
     expect.objectContaining({ trapFocusLeft: true, trapFocusRight: true }),
   );
   expect(grid?.props?.trapFocusUp).toBeFalsy();
   expect(grid?.props?.trapFocusDown).toBeFalsy();
+});
+
+// The grid was a ScrollView around every loaded card, so a library browsed
+// deep kept thousands of cards and their artwork alive on an Apple TV HD.
+test("mounts only the TV cards near the screen of a long library", async () => {
+  stubReactNative({ OS: "android", isTV: true });
+  const items = Array.from({ length: 300 }, (_, index) => ({
+    Id: `item-${index}`,
+    Name: `Item ${index}`,
+  }));
+  await renderLibrary(LIBRARY_ID, items);
+
+  await waitFor(() =>
+    expect(screen.queryAllByTestId("tv-poster-card").length).toBeGreaterThan(0),
+  );
+  expect(screen.queryAllByTestId("tv-poster-card").length).toBeLessThan(
+    items.length,
+  );
 });

@@ -109,7 +109,7 @@ Native modules:
 
 TV platform:
 - `tv-modals-must-use-navigation-pattern` | Use atom+router.push(), never overlay/absolute modals
-- `tv-grid-layout-pattern` | ScrollView+flexWrap, not FlatList numColumns
+- `tv-grid-layout-pattern` | numColumns stretches cards; a growing TV grid is a FlatList with a fixed card width, a short fixed one can stay ScrollView+flexWrap
 - `tv-horizontal-padding-standard` | TV_HORIZONTAL_PADDING=60, not old TV_SCALE_PADDING=20
 - `streamystats-components-location` | components/home/Streamystats*.tv.tsx, watchlists/[watchlistId].tsx
 - `platform-specific-file-suffix-does-not-work` | .tv.* only resolves under EXPO_TV=1; require the TV file explicitly behind Platform.isTV

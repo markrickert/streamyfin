@@ -30,7 +30,6 @@ import {
   BackHandler,
   FlatList,
   Platform,
-  ScrollView,
   TVFocusGuideView,
   useWindowDimensions,
   View,
@@ -1400,6 +1399,33 @@ const LibraryPage = () => {
   );
 
   const insets = useSafeAreaInsets();
+
+  // A column holds a card at its own width: `numColumns` divides the page
+  // evenly, so the card is centred in its column instead of stretched to it,
+  // and keeps its size whatever the window.
+  const tvColumns = Math.max(
+    1,
+    Math.floor(
+      (windowWidth - 2 * (insets.left + TV_HORIZONTAL_PADDING) + TV_ITEM_GAP) /
+        (posterSizes.poster + TV_ITEM_GAP),
+    ),
+  );
+
+  const renderTVGridItem = useCallback(
+    ({ item }: { item: BaseItemDto }) => (
+      <View
+        style={{
+          flex: 1,
+          alignItems: "center",
+          paddingBottom: TV_ITEM_GAP,
+          opacity: isJumpLanding ? OUTGOING_LIST_OPACITY : 1,
+        }}
+      >
+        {renderTVItem(item)}
+      </View>
+    ),
+    [renderTVItem, isJumpLanding],
+  );
   const headerHeight = useHeaderHeight();
   // The tabs and the filter bar, which the letter rail has to start below.
   const [listHeaderHeight, setListHeaderHeight] = useState(0);
@@ -1605,93 +1631,84 @@ const LibraryPage = () => {
     },
   ];
 
-  // TV return: one toolbar row, then the posters
+  // TV return: the toolbar is the list's header, then the posters. Only the
+  // rows near the screen are mounted: a library browsed deep would otherwise
+  // keep every loaded page's cards and artwork alive.
   return (
-    <ScrollView
-      style={{ flex: 1 }}
-      contentContainerStyle={{
-        paddingTop: insets.top + 100,
-        paddingBottom: insets.bottom + 60,
-        paddingHorizontal: insets.left + TV_HORIZONTAL_PADDING,
-      }}
-      onScroll={({ nativeEvent }) => {
-        // Load more when near bottom
-        const { layoutMeasurement, contentOffset, contentSize } = nativeEvent;
-        const isNearBottom =
-          layoutMeasurement.height + contentOffset.y >=
-          contentSize.height - 500;
-        if (isNearBottom && hasNextPage && !isFetching) {
-          fetchNextPage();
+    // trapFocusLeft/trapFocusRight: the tab bar (TVNavBar) centres its tabs
+    // and makes each one focusable, so from the end of a grid narrower than
+    // the tab bar (a single short row) Android's focus search finds the
+    // outermost tab, and a left or right press left the grid for it. Trapped,
+    // horizontal presses stay inside the page; up and down stay free for the
+    // toolbar and the tab bar.
+    <TVFocusGuideView trapFocusLeft trapFocusRight style={{ flex: 1 }}>
+      <FlatList
+        // numColumns cannot change on a mounted list
+        key={tvColumns}
+        data={isLoading ? [] : flatData}
+        keyExtractor={(item) => item.Id!}
+        renderItem={renderTVGridItem}
+        numColumns={tvColumns}
+        removeClippedSubviews={false}
+        initialNumToRender={tvColumns * 3}
+        maxToRenderPerBatch={tvColumns * 2}
+        windowSize={5}
+        contentContainerStyle={{
+          paddingTop: insets.top + 100,
+          paddingBottom: insets.bottom + 60,
+          paddingHorizontal: insets.left + TV_HORIZONTAL_PADDING,
+        }}
+        onEndReached={() => {
+          if (hasNextPage && !isFetching) {
+            fetchNextPage();
+          }
+        }}
+        onEndReachedThreshold={1}
+        ListHeaderComponent={
+          <TVLibraryToolbar
+            title={library?.Name ?? ""}
+            tabs={
+              hasTabs ? (
+                <TVLibraryTabs
+                  tabs={tabs}
+                  activeTab={activeTab}
+                  onSelect={setActiveTab}
+                />
+              ) : undefined
+            }
+            actions={tvActions}
+            actionsHidden={!hasFilterBar}
+            focusRequest={tvFocusRequest}
+            summary={tvActiveFilters
+              .map((group) => `${group.label}: ${group.summary}`)
+              .join("  ·  ")}
+          />
         }
-      }}
-      scrollEventThrottle={400}
-    >
-      <TVLibraryToolbar
-        title={library?.Name ?? ""}
-        tabs={
-          hasTabs ? (
-            <TVLibraryTabs
-              tabs={tabs}
-              activeTab={activeTab}
-              onSelect={setActiveTab}
-            />
+        ListEmptyComponent={
+          isLoading ? undefined : (
+            <View
+              style={{
+                flex: 1,
+                justifyContent: "center",
+                alignItems: "center",
+                paddingTop: 100,
+              }}
+            >
+              <Text style={{ fontSize: typography.body, color: "#737373" }}>
+                {t("library.no_results")}
+              </Text>
+            </View>
+          )
+        }
+        ListFooterComponent={
+          isFetching ? (
+            <View style={{ paddingVertical: 20 }}>
+              <Loader />
+            </View>
           ) : undefined
         }
-        actions={tvActions}
-        actionsHidden={!hasFilterBar}
-        focusRequest={tvFocusRequest}
-        summary={tvActiveFilters
-          .map((group) => `${group.label}: ${group.summary}`)
-          .join("  ·  ")}
       />
-
-      {/* Grid with flexWrap */}
-      {isLoading ? null : flatData.length === 0 ? (
-        <View
-          style={{
-            flex: 1,
-            justifyContent: "center",
-            alignItems: "center",
-            paddingTop: 100,
-          }}
-        >
-          <Text style={{ fontSize: typography.body, color: "#737373" }}>
-            {t("library.no_results")}
-          </Text>
-        </View>
-      ) : (
-        // A focus guide as wide as the page: tvOS only moves the focus to what
-        // lies straight ahead, and a short grid is narrower than the toolbar.
-        //
-        // trapFocusLeft/trapFocusRight: the tab bar (TVNavBar) centres its
-        // tabs and makes each one focusable, so from the end of a grid
-        // narrower than the tab bar (a single short row) Android's focus
-        // search finds the outermost tab, and a left or right press left the
-        // grid for it. Trapped, horizontal presses stay inside the grid; up
-        // and down stay free for the toolbar and the tab bar.
-        <TVFocusGuideView
-          autoFocus
-          trapFocusLeft
-          trapFocusRight
-          style={{
-            flexDirection: "row",
-            flexWrap: "wrap",
-            justifyContent: "center",
-            gap: TV_ITEM_GAP,
-            opacity: isJumpLanding ? OUTGOING_LIST_OPACITY : 1,
-          }}
-        >
-          {flatData.map((item) => renderTVItem(item))}
-        </TVFocusGuideView>
-      )}
-
-      {/* Loading indicator */}
-      {isFetching && (
-        <View style={{ paddingVertical: 20 }}>
-          <Loader />
-        </View>
-      )}
-    </ScrollView>
+    </TVFocusGuideView>
   );
 };
 
