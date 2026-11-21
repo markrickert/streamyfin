@@ -1,3 +1,4 @@
+import type { Api } from "@jellyfin/sdk";
 import type {
   CultureDto,
   PublicSystemInfo,
@@ -9,7 +10,7 @@ import {
   getSystemApi,
   getUserApi,
 } from "@jellyfin/sdk/lib/utils/api";
-import { useQuery } from "@tanstack/react-query";
+import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useRef } from "react";
 import { SERVER_INFO_STALE_TIME_MS } from "@/constants/Jellyfin";
@@ -51,6 +52,57 @@ export type ServerBackedSetting = (typeof SERVER_BACKED_KEYS)[number];
 // Stable reference so a pending cultures query does not churn effect deps.
 const EMPTY_CULTURES: CultureDto[] = [];
 
+const authUserQuery = (api: Api | null | undefined) => ({
+  queryKey: ["authUser"],
+  queryFn: async () => {
+    if (!api) return;
+    const res = await getUserApi(api).getCurrentUser();
+    return res.data;
+  },
+  enabled: !!api,
+  staleTime: 0,
+});
+
+// Kept aligned with the other consumers of this key (useJellyfinServerId,
+// the Streamystats components): same shape, same nullable contract.
+const serverInfoQuery = (api: Api | null | undefined) => ({
+  queryKey: ["jellyfin", "serverInfo"],
+  queryFn: async (): Promise<PublicSystemInfo | null> => {
+    if (!api) return null;
+    return (await getSystemApi(api).getPublicSystemInfo()).data;
+  },
+  enabled: !!api,
+  staleTime: SERVER_INFO_STALE_TIME_MS,
+});
+
+const culturesQuery = (api: Api | null | undefined) => ({
+  queryKey: ["cultures"],
+  queryFn: async () => {
+    if (!api) return EMPTY_CULTURES;
+    const res = await getLocalizationApi(api).getCultures();
+    return res.data;
+  },
+  enabled: !!api,
+  staleTime: 43200000, // 12 hours
+});
+
+/**
+ * Starts the queries {@link useMediaPreferences} reads, so a screen that uses
+ * it mounts with their answers. Without it the screen mounts, then renders
+ * again in full as each query answers. Never rejects.
+ */
+export const prefetchMediaPreferences = async (
+  queryClient: QueryClient,
+  api: Api | null | undefined,
+) => {
+  if (!api) return;
+  await Promise.allSettled([
+    queryClient.prefetchQuery(authUserQuery(api)),
+    queryClient.prefetchQuery(serverInfoQuery(api)),
+    queryClient.prefetchQuery(culturesQuery(api)),
+  ]);
+};
+
 export interface MediaPreferences {
   settings: Settings | null;
   /** Writes locally *and* mirrors the change to the Jellyfin user profile. */
@@ -78,42 +130,16 @@ export function useMediaPreferences(): MediaPreferences {
   const api = useAtomValue(apiAtom);
   const queryClient = useNetworkAwareQueryClient();
 
-  const { data: user } = useQuery({
-    queryKey: ["authUser"],
-    queryFn: async () => {
-      if (!api) return;
-      const res = await getUserApi(api).getCurrentUser();
-      return res.data;
-    },
-    enabled: !!api,
-    staleTime: 0,
-  });
+  const { data: user } = useQuery(authUserQuery(api));
 
-  // Kept aligned with the other consumers of this key (useJellyfinServerId,
-  // the Streamystats components): same shape, same nullable contract.
-  const { data: serverInfo, isSuccess: isServerInfoAvailable } = useQuery({
-    queryKey: ["jellyfin", "serverInfo"],
-    queryFn: async (): Promise<PublicSystemInfo | null> => {
-      if (!api) return null;
-      return (await getSystemApi(api).getPublicSystemInfo()).data;
-    },
-    enabled: !!api,
-    staleTime: SERVER_INFO_STALE_TIME_MS,
-  });
+  const { data: serverInfo, isSuccess: isServerInfoAvailable } = useQuery(
+    serverInfoQuery(api),
+  );
   const supportsOriginalLanguage =
     isServerInfoAvailable && supportsOriginalAudioLanguage(serverInfo?.Version);
 
   const { data: cultures = EMPTY_CULTURES, isSuccess: areCulturesAvailable } =
-    useQuery({
-      queryKey: ["cultures"],
-      queryFn: async () => {
-        if (!api) return EMPTY_CULTURES;
-        const res = await getLocalizationApi(api).getCultures();
-        return res.data;
-      },
-      enabled: !!api,
-      staleTime: 43200000, // 12 hours
-    });
+    useQuery(culturesQuery(api));
 
   // Keyed on the queries having answered, not on the payload being non-empty:
   // a server legitimately returning no culture would otherwise pin the audio
