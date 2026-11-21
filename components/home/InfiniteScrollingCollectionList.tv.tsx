@@ -5,7 +5,6 @@ import {
   type QueryKey,
   useInfiniteQuery,
 } from "@tanstack/react-query";
-import { useSegments } from "expo-router";
 import React, { useCallback, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -137,8 +136,6 @@ const InfiniteScrollingCollectionListComponent: React.FC<Props> = ({
   const effectivePageSize = Math.max(1, pageSize);
   const router = useRouter();
   const { showItemActions } = useTVItemActionModal();
-  const segments = useSegments();
-  const from = (segments as string[])[2] || "(home)";
 
   const flatListRef = useRef<FlatList<BaseItemDto>>(null);
 
@@ -193,10 +190,10 @@ const InfiniteScrollingCollectionListComponent: React.FC<Props> = ({
 
   const handleItemPress = useCallback(
     (item: BaseItemDto) => {
-      const navigation = getItemNavigation(item, from);
+      const navigation = getItemNavigation(item, "(home)");
       router.push(navigation as any);
     },
-    [from, router],
+    [router],
   );
 
   const handleEndReached = useCallback(() => {

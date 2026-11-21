@@ -4,7 +4,6 @@ import type {
 } from "@jellyfin/sdk/lib/generated-client/models";
 import { getLibraryApi, getSystemApi } from "@jellyfin/sdk/lib/utils/api";
 import { useQuery } from "@tanstack/react-query";
-import { useSegments } from "expo-router";
 import { useAtomValue } from "jotai";
 import { useCallback, useMemo } from "react";
 import { FlatList, View, type ViewProps } from "react-native";
@@ -44,8 +43,6 @@ export const StreamystatsRecommendations: React.FC<Props> = ({
   const { settings } = useSettings();
   const router = useRouter();
   const { showItemActions } = useTVItemActionModal();
-  const segments = useSegments();
-  const from = (segments as string[])[2] || "(home)";
 
   const streamyStatsEnabled = useMemo(() => {
     return Boolean(settings?.streamyStatsServerUrl);
@@ -147,10 +144,10 @@ export const StreamystatsRecommendations: React.FC<Props> = ({
 
   const handleItemPress = useCallback(
     (item: BaseItemDto) => {
-      const navigation = getItemNavigation(item, from);
+      const navigation = getItemNavigation(item, "(home)");
       router.push(navigation as any);
     },
-    [from, router],
+    [router],
   );
 
   const getItemLayout = useCallback(
