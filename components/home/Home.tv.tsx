@@ -24,7 +24,6 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/Button";
-import { FreezeWhenBlurred } from "@/components/common/FreezeWhenBlurred";
 import { Text } from "@/components/common/Text";
 import { InfiniteScrollingCollectionList } from "@/components/home/InfiniteScrollingCollectionList.tv";
 import { StreamystatsPromotedWatchlists } from "@/components/home/StreamystatsPromotedWatchlists.tv";
@@ -644,125 +643,118 @@ export const Home = () => {
     );
 
   return (
-    <FreezeWhenBlurred>
-      <View key={cacheVersion} style={{ flex: 1, backgroundColor: "#000000" }}>
-        {/* Dynamic backdrop with crossfade - only shown when hero is disabled */}
-        {isBackdropVisible && <TVHomeBackdrop ref={backdropRef} />}
+    <View key={cacheVersion} style={{ flex: 1, backgroundColor: "#000000" }}>
+      {/* Dynamic backdrop with crossfade - only shown when hero is disabled */}
+      {isBackdropVisible && <TVHomeBackdrop ref={backdropRef} />}
 
-        <ScrollView
-          ref={scrollRef}
-          testID='home-scroll'
-          nestedScrollEnabled
-          showsVerticalScrollIndicator={false}
-          scrollEventThrottle={100}
-          onScroll={onScroll}
+      <ScrollView
+        ref={scrollRef}
+        testID='home-scroll'
+        nestedScrollEnabled
+        showsVerticalScrollIndicator={false}
+        scrollEventThrottle={100}
+        onScroll={onScroll}
+        onLayout={({ nativeEvent }) => {
+          scrollMetrics.current.viewport = nativeEvent.layout.height;
+          mountRowsNearView();
+        }}
+        contentContainerStyle={{
+          paddingTop: showHero ? 0 : insets.top + TOP_PADDING,
+          paddingBottom: insets.bottom + 60,
+        }}
+      >
+        {/* Hero Carousel - Apple TV+ style featured content */}
+        {showHero && heroItems && (
+          <TVHeroCarousel
+            items={heroItems}
+            onItemLongPress={showItemActions}
+            takesInitialFocus={heroTakesInitialFocus}
+          />
+        )}
+
+        <View
           onLayout={({ nativeEvent }) => {
-            scrollMetrics.current.viewport = nativeEvent.layout.height;
-            mountRowsNearView();
+            rowsTop.current = nativeEvent.layout.y;
           }}
-          contentContainerStyle={{
-            paddingTop: showHero ? 0 : insets.top + TOP_PADDING,
-            paddingBottom: insets.bottom + 60,
+          style={{
+            gap: SECTION_GAP,
+            paddingTop: showHero ? SECTION_GAP : 0,
           }}
         >
-          {/* Hero Carousel - Apple TV+ style featured content */}
-          {showHero && heroItems && (
-            <TVHeroCarousel
-              items={heroItems}
-              onItemLongPress={showItemActions}
-              takesInitialFocus={heroTakesInitialFocus}
-            />
-          )}
-
-          <View
-            onLayout={({ nativeEvent }) => {
-              rowsTop.current = nativeEvent.layout.y;
-            }}
-            style={{
-              gap: SECTION_GAP,
-              paddingTop: showHero ? SECTION_GAP : 0,
-            }}
-          >
-            {/* Skip first section (Continue Watching) when hero is shown since hero displays that content */}
-            {renderedSections.slice(0, mountedRows).map((section, index) => {
-              // Render Streamystats sections after Recently Added sections
-              // For default sections: place after Recently Added, before Suggested Movies (if present)
-              // For custom sections: place at the very end
-              const hasSuggestedMovies =
-                !settings?.streamyStatsMovieRecommendations &&
-                !settings?.home?.sections;
-              const displayedSectionsLength = renderedSections.length;
-              const streamystatsIndex =
-                displayedSectionsLength - 1 - (hasSuggestedMovies ? 1 : 0);
-              const hasStreamystatsContent =
-                settings.streamyStatsMovieRecommendations ||
-                settings.streamyStatsSeriesRecommendations ||
-                settings.streamyStatsPromotedWatchlists;
-              const streamystatsSections =
-                index === streamystatsIndex && hasStreamystatsContent ? (
-                  <View
-                    key='streamystats-sections'
-                    style={{ gap: SECTION_GAP }}
-                  >
-                    {settings.streamyStatsMovieRecommendations && (
-                      <StreamystatsRecommendations
-                        title={t(
-                          "home.settings.plugins.streamystats.recommended_movies",
-                        )}
-                        type='Movie'
-                        onItemFocus={onItemFocus}
-                      />
-                    )}
-                    {settings.streamyStatsSeriesRecommendations && (
-                      <StreamystatsRecommendations
-                        title={t(
-                          "home.settings.plugins.streamystats.recommended_series",
-                        )}
-                        type='Series'
-                        onItemFocus={onItemFocus}
-                      />
-                    )}
-                    {settings.streamyStatsPromotedWatchlists && (
-                      <StreamystatsPromotedWatchlists
-                        onItemFocus={onItemFocus}
-                      />
-                    )}
-                  </View>
-                ) : null;
-
-              if (section.type === "InfiniteScrollingCollectionList") {
-                // First section only gets preferred focus if hero is not shown
-                const isFirstSection =
-                  rowsTakeInitialFocus && index === 0 && !showHero;
-                return (
-                  <View
-                    key={index}
-                    testID={`home-row-${index}`}
-                    onLayout={(event) => onRowLayout(index, event)}
-                    style={{ gap: SECTION_GAP }}
-                  >
-                    <InfiniteScrollingCollectionList
-                      title={section.title}
-                      queryKey={section.queryKey}
-                      queryFn={section.queryFn}
-                      orientation={section.orientation}
-                      displayShowName={true}
-                      hideIfEmpty
-                      pageSize={section.pageSize}
-                      isFirstSection={isFirstSection}
+          {/* Skip first section (Continue Watching) when hero is shown since hero displays that content */}
+          {renderedSections.slice(0, mountedRows).map((section, index) => {
+            // Render Streamystats sections after Recently Added sections
+            // For default sections: place after Recently Added, before Suggested Movies (if present)
+            // For custom sections: place at the very end
+            const hasSuggestedMovies =
+              !settings?.streamyStatsMovieRecommendations &&
+              !settings?.home?.sections;
+            const displayedSectionsLength = renderedSections.length;
+            const streamystatsIndex =
+              displayedSectionsLength - 1 - (hasSuggestedMovies ? 1 : 0);
+            const hasStreamystatsContent =
+              settings.streamyStatsMovieRecommendations ||
+              settings.streamyStatsSeriesRecommendations ||
+              settings.streamyStatsPromotedWatchlists;
+            const streamystatsSections =
+              index === streamystatsIndex && hasStreamystatsContent ? (
+                <View key='streamystats-sections' style={{ gap: SECTION_GAP }}>
+                  {settings.streamyStatsMovieRecommendations && (
+                    <StreamystatsRecommendations
+                      title={t(
+                        "home.settings.plugins.streamystats.recommended_movies",
+                      )}
+                      type='Movie'
                       onItemFocus={onItemFocus}
-                      parentId={section.parentId}
-                      collectionType={section.collectionType}
                     />
-                    {streamystatsSections}
-                  </View>
-                );
-              }
-              return null;
-            })}
-          </View>
-        </ScrollView>
-      </View>
-    </FreezeWhenBlurred>
+                  )}
+                  {settings.streamyStatsSeriesRecommendations && (
+                    <StreamystatsRecommendations
+                      title={t(
+                        "home.settings.plugins.streamystats.recommended_series",
+                      )}
+                      type='Series'
+                      onItemFocus={onItemFocus}
+                    />
+                  )}
+                  {settings.streamyStatsPromotedWatchlists && (
+                    <StreamystatsPromotedWatchlists onItemFocus={onItemFocus} />
+                  )}
+                </View>
+              ) : null;
+
+            if (section.type === "InfiniteScrollingCollectionList") {
+              // First section only gets preferred focus if hero is not shown
+              const isFirstSection =
+                rowsTakeInitialFocus && index === 0 && !showHero;
+              return (
+                <View
+                  key={index}
+                  testID={`home-row-${index}`}
+                  onLayout={(event) => onRowLayout(index, event)}
+                  style={{ gap: SECTION_GAP }}
+                >
+                  <InfiniteScrollingCollectionList
+                    title={section.title}
+                    queryKey={section.queryKey}
+                    queryFn={section.queryFn}
+                    orientation={section.orientation}
+                    displayShowName={true}
+                    hideIfEmpty
+                    pageSize={section.pageSize}
+                    isFirstSection={isFirstSection}
+                    onItemFocus={onItemFocus}
+                    parentId={section.parentId}
+                    collectionType={section.collectionType}
+                  />
+                  {streamystatsSections}
+                </View>
+              );
+            }
+            return null;
+          })}
+        </View>
+      </ScrollView>
+    </View>
   );
 };
