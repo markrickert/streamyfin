@@ -1,5 +1,9 @@
 # Screenshot comparison
 
+The full procedure, with builds, device setup and troubleshooting, is in
+[docs/testing/screenshot-comparison.md](../../../docs/testing/screenshot-comparison.md). This page is the
+short reference.
+
 Captures the same screens on two builds and diffs them, so a change that should leave the
 look alone (a color refactor, a styling dependency bump) shows where it did not. It answers
 "which screens moved, and how", not "is this pixel-perfect": a screen counts as changed only
