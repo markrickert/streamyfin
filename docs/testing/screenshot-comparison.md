@@ -92,10 +92,10 @@ mkdir shots-out
 EXPO_TV=0 bun scripts/ios/build-ios.ts --production --simulator --output "$PWD/shots-out/ios.app"
 ```
 
-Android release build, with the node version set because a fresh worktree has none for the asdf shim:
+Android release build:
 
 ```sh
-cd android && ASDF_NODEJS_VERSION=<installed> NODE_ENV=production EXPO_TV=0 ./gradlew assembleRelease
+cd android && NODE_ENV=production EXPO_TV=0 ./gradlew assembleRelease
 # app/build/outputs/apk/release/app-release.apk
 ```
 
@@ -172,7 +172,7 @@ masked by `masks-<platform>.json`, and the Server row still shows the server's h
 | The URL field ends in `url` on iOS | The tap leaves the cursor at the start, so `eraseText` leaves what follows it | Tap right of the text, then erase |
 | The Seerr password field never takes input | Password AutoFill is on | Run `ios-disable-autofill` once |
 | A "Log in" tap fails on iOS | Dismissing the keyboard already submitted the form | The tap is optional |
-| Gradle fails with exit 126 on `node` | The asdf shim has no version in the new worktree | Set `ASDF_NODEJS_VERSION` |
+| Gradle fails with exit 126 on `node` | A node version manager's shim has no version set in the new worktree | Set a node version for the worktree, in your manager's own way |
 | The refactored ref does not compile | A real defect in the change | Fix it on the ref, then rebuild |
 
 ## Adding a screen or a platform
