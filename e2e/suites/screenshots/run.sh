@@ -25,8 +25,8 @@ if [ -f "$env_file" ]; then
 fi
 
 case "$flow" in
-  bootstrap-login-*) required=(MAESTRO_JELLYFIN_URL MAESTRO_JELLYFIN_USER MAESTRO_JELLYFIN_PASS) ;;
-  bootstrap-seerr-*|seerr-*) required=(MAESTRO_SEERR_URL MAESTRO_SEERR_PASS) ;;
+  bootstrap-login-*|ensure-login-*) required=(MAESTRO_JELLYFIN_URL MAESTRO_JELLYFIN_USER MAESTRO_JELLYFIN_PASS) ;;
+  bootstrap-seerr-*|ensure-seerr-*|seerr-*) required=(MAESTRO_SEERR_URL MAESTRO_SEERR_PASS) ;;
   *) required=() ;;
 esac
 for name in ${required[@]+"${required[@]}"}; do

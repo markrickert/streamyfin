@@ -1,0 +1,13 @@
+# Signs in on an Android TV build only when it is signed out: see ensure-login-mobile.yml.
+# Run: e2e/suites/screenshots/run.sh ensure-login-tv <out dir> [device]
+appId: com.fredrikburmester.streamyfin
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Home"
+    timeout: 30000
+    optional: true
+- runFlow:
+    when:
+      notVisible: "Home"
+    file: bootstrap-login-tv.yml
