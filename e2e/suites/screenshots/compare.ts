@@ -3,11 +3,14 @@
  * Pairs the screenshots of a "before" and an "after" run by file name, diffs each pair, and
  * writes one before | after | diff image per screen plus a summary.md ranked by drift.
  *
- *   bun e2e/suites/screenshots/compare.ts --before <dir> --after <dir> --out <dir> [--noise <dir>] [--masks <file.json>]
+ *   bun e2e/suites/screenshots/compare.ts --before <dir> --after <dir> --out <dir> [--noise <dir>] [--masks <file.json>] [--evidence <dir>]
  *
  * --noise is a second run of the "before" build. Posters, blurhash and decode timing differ
  * between two runs of the same build, so the drift of before vs noise is the floor a screen
  * must clear before its change counts as color drift. Without it every difference is reported.
+ *
+ * --evidence copies the composite of every changed screen, and summary.md, into one folder: the set
+ * to attach to a pull request.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -89,11 +92,31 @@ function applyMasks(image: PNG, regions: Masks[string] = []): PNG {
   return image;
 }
 
-const read = (file: string, regions: Masks[string] = []) =>
-  applyMasks(PNG.sync.read(fs.readFileSync(file)), [
-    ...(masks["*"] ?? []),
-    ...regions,
-  ]);
+/**
+ * A screenshot that is one flat color is a capture failure (a blank frame, an emulator without a
+ * GPU), not a screen: the comparison would call it unchanged.
+ */
+const BLANK_SHARE = 0.999;
+const blank: string[] = [];
+function isBlank(image: PNG): boolean {
+  const { data } = image;
+  let same = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (
+      data[i] === data[0] &&
+      data[i + 1] === data[1] &&
+      data[i + 2] === data[2]
+    )
+      same++;
+  }
+  return same / (data.length / 4) >= BLANK_SHARE;
+}
+
+const read = (file: string, regions: Masks[string] = []) => {
+  const image = PNG.sync.read(fs.readFileSync(file));
+  if (isBlank(image)) blank.push(file);
+  return applyMasks(image, [...(masks["*"] ?? []), ...regions]);
+};
 
 /** Differing pixels as a percentage of the image, or null when the sizes differ. */
 function drift(a: PNG, b: PNG, output?: PNG): number | null {
@@ -277,3 +300,24 @@ const lines = [
 if (onlyOne.length) lines.push("", `Unpaired: ${onlyOne.join(", ")}`);
 fs.writeFileSync(path.join(args.out, "summary.md"), `${lines.join("\n")}\n`);
 console.log(lines.join("\n"));
+
+if (args.evidence) {
+  fs.mkdirSync(args.evidence, { recursive: true });
+  for (const row of rows.filter((r) => r.flagged)) {
+    const composite = path.join(args.out, `${row.name}.png`);
+    if (fs.existsSync(composite)) {
+      fs.copyFileSync(composite, path.join(args.evidence, `${row.name}.png`));
+    }
+  }
+  fs.copyFileSync(
+    path.join(args.out, "summary.md"),
+    path.join(args.evidence, "summary.md"),
+  );
+}
+
+if (blank.length) {
+  console.error(
+    `\nBlank screenshots, a capture failure, not a result:\n${blank.map((f) => `  ${f}`).join("\n")}`,
+  );
+  process.exitCode = 3;
+}
