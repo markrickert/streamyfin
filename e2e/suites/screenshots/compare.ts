@@ -20,6 +20,11 @@ const PIXEL_THRESHOLD = 0.1;
 const MIN_DRIFT_PERCENT = 0.05;
 /** Drift must exceed the noise floor by this factor to be flagged. */
 const NOISE_MARGIN = 2;
+/** A pixel pair counts toward a color shift only when some channel moved at least this much. */
+const SHIFT_MIN_CHANNEL_DELTA = 12;
+/** A shift needs this many pixels: text edges make a long tail of one-off pairs. */
+const SHIFT_MIN_PIXELS = 40;
+const SHIFT_TOP = 3;
 const COMPOSITE_SCALE = 2;
 const GAP = 16;
 
@@ -101,6 +106,35 @@ function drift(a: PNG, b: PNG, output?: PNG): number | null {
   return (changed / (a.width * a.height)) * 100;
 }
 
+const hex = (data: Buffer, i: number) =>
+  `#${[0, 1, 2].map((c) => data[i + c].toString(16).padStart(2, "0")).join("")}`.toUpperCase();
+
+/**
+ * The exact colors that became other colors, most frequent first. Flat fills (a badge, a link, a
+ * button) repeat the same pair thousands of times, so the top pairs read as the token change
+ * itself; gradients and text edges scatter into pairs too rare to list.
+ */
+function colorShifts(a: PNG, b: PNG): string {
+  if (a.width !== b.width || a.height !== b.height) return "";
+  const counts = new Map<string, number>();
+  for (let i = 0; i < a.data.length; i += 4) {
+    const delta = Math.max(
+      Math.abs(a.data[i] - b.data[i]),
+      Math.abs(a.data[i + 1] - b.data[i + 1]),
+      Math.abs(a.data[i + 2] - b.data[i + 2]),
+    );
+    if (delta < SHIFT_MIN_CHANNEL_DELTA) continue;
+    const key = `${hex(a.data, i)} → ${hex(b.data, i)}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .filter(([, n]) => n >= SHIFT_MIN_PIXELS)
+    .sort((x, y) => y[1] - x[1])
+    .slice(0, SHIFT_TOP)
+    .map(([pair, n]) => `\`${pair}\` (${n} px)`)
+    .join("<br>");
+}
+
 function downscale(src: PNG, factor: number): PNG {
   const width = Math.floor(src.width / factor);
   const height = Math.floor(src.height / factor);
@@ -153,6 +187,7 @@ type Row = {
   percent: number | null;
   floor: number | null;
   flagged: boolean;
+  shifts: string;
 };
 const rows: Row[] = [];
 const onlyOne: string[] = [];
@@ -173,7 +208,13 @@ for (const name of [...before.keys()].sort()) {
     percent === null ||
     (percent > MIN_DRIFT_PERCENT &&
       (floor === null || percent > floor * NOISE_MARGIN));
-  rows.push({ name, percent, floor, flagged });
+  rows.push({
+    name,
+    percent,
+    floor,
+    flagged,
+    shifts: flagged ? colorShifts(a, b) : "",
+  });
   if (percent !== null) {
     const panels = [a, b, diff].map((p) => downscale(p, COMPOSITE_SCALE));
     fs.writeFileSync(
@@ -190,11 +231,11 @@ rows.sort((x, y) => (y.percent ?? 100) - (x.percent ?? 100));
 const fmt = (n: number | null) =>
   n === null ? "size differs" : `${n.toFixed(2)}%`;
 const lines = [
-  "| Screen | Drift | Noise floor | Verdict |",
-  "| --- | --- | --- | --- |",
+  "| Screen | Drift | Noise floor | Verdict | Main color shifts |",
+  "| --- | --- | --- | --- | --- |",
   ...rows.map(
     (r) =>
-      `| ${r.name} | ${fmt(r.percent)} | ${r.floor === null ? "n/a" : fmt(r.floor)} | ${r.flagged ? "**changed**" : "unchanged"} |`,
+      `| ${r.name} | ${fmt(r.percent)} | ${r.floor === null ? "n/a" : fmt(r.floor)} | ${r.flagged ? "**changed**" : "unchanged"} | ${r.shifts} |`,
   ),
 ];
 if (onlyOne.length) lines.push("", `Unpaired: ${onlyOne.join(", ")}`);
