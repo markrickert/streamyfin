@@ -40,7 +40,8 @@ Read the relevant one before writing code in that area.
 
 Deep dives: [tv-modal-guide.md](docs/tv-modal-guide.md),
 [tv-focus-guide.md](docs/tv-focus-guide.md), [tv-discovery.md](docs/tv-discovery.md),
-[nested-modals.md](docs/nested-modals.md), [custom-headers.md](docs/custom-headers.md).
+[nested-modals.md](docs/nested-modals.md), [custom-headers.md](docs/custom-headers.md),
+[screenshot-comparison.md](docs/testing/screenshot-comparison.md).
 
 ## Learned facts
 
