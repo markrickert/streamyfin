@@ -119,7 +119,6 @@ Build and tooling:
 - `maestro-cannot-drive-tvos` | Maestro 2.11.0 hangs on a tvOS simulator (tvOS support is an unmerged PR); simctl screenshots work, input is the gap. Android TV is fine
 - `ios-simulator-password-autofill-blocks-typing` | with AutoFill Passwords on, the simulator covers every secure field and nothing types; turn it off once per simulator (`ios-disable-autofill.yml`)
 - `ios-accessibility-tree-differs-from-android` | on iOS a row's label wraps its icon glyphs (match `.*text.*`), sheet contents are not in the tree, the open Search tab collapses the tab bar
-- `asdf-node-shim-has-no-version-in-new-worktrees` | Gradle codegen dies with exit 126 in a fresh worktree; set `ASDF_NODEJS_VERSION` for the build
 
 ## Project overview
 
