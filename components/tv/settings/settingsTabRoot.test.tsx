@@ -1,5 +1,6 @@
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { QueryWrapper } from "@/test-utils/queryWrapper";
+import { InactivityTimeout } from "@/utils/atoms/settings";
 import type { SavedServer } from "@/utils/secureCredentials";
 
 /**
@@ -7,30 +8,49 @@ import type { SavedServer } from "@/utils/secureCredentials";
  * Expo Router would turn a spec under `app/` into a route.
  */
 
-jest.mock("@/components/tv", () => ({
-  TVBelowTabBar: ({ children }: { children: React.ReactNode }) => children,
-  TVCustomHeadersSection: () => null,
-  TVLogoutButton: () => null,
-  TVSectionHeader: () => null,
-  // The rows render for real: a mock that returns null hides the native prop
-  // `hasTVPreferredFocus` lands on, which is the whole point of the spec below.
-  // Why that prop matters on a tab root: docs/conventions/tv.md.
-  TVSettingsOptionButton: jest.requireActual(
+/**
+ * The props each option/stepper row was last rendered with, keyed by label —
+ * so a spec can hold a row's callback across a re-render.
+ */
+let mockOptionRowProps: Record<string, Record<string, any>> = {};
+let mockStepperProps: Record<string, Record<string, any>> = {};
+jest.mock("@/components/tv", () => {
+  const React = jest.requireActual<typeof import("react")>("react");
+  const OptionButton = jest.requireActual(
     "@/components/tv/settings/TVSettingsOptionButton",
-  ).TVSettingsOptionButton,
-  TVSettingsRow: jest.requireActual("@/components/tv/settings/TVSettingsRow")
-    .TVSettingsRow,
-  TVSettingsStepper: jest.requireActual(
+  ).TVSettingsOptionButton;
+  const Stepper = jest.requireActual(
     "@/components/tv/settings/TVSettingsStepper",
-  ).TVSettingsStepper,
-  TVSettingsTextInput: jest.requireActual(
-    "@/components/tv/settings/TVSettingsTextInput",
-  ).TVSettingsTextInput,
-  TVSettingsToggle: jest.requireActual(
-    "@/components/tv/settings/TVSettingsToggle",
-  ).TVSettingsToggle,
-  useTVBelowTabBarContentTop: () => 0,
-}));
+  ).TVSettingsStepper;
+  return {
+    TVBelowTabBar: ({ children }: { children: React.ReactNode }) => children,
+    TVCustomHeadersSection: () => null,
+    TVLogoutButton: () => null,
+    TVSectionHeader: () => null,
+    // The rows render for real: a mock that returns null hides the native
+    // prop `hasTVPreferredFocus` lands on, which is the whole point of the
+    // spec below. Why that prop matters on a tab root:
+    // docs/conventions/tv.md. The wrappers only capture props; the inner
+    // component is still the memoized one, so its render count stands.
+    TVSettingsOptionButton: React.forwardRef((props: any, ref: any) => {
+      mockOptionRowProps[props.label] = props;
+      return React.createElement(OptionButton, { ...props, ref });
+    }),
+    TVSettingsRow: jest.requireActual("@/components/tv/settings/TVSettingsRow")
+      .TVSettingsRow,
+    TVSettingsStepper: (props: any) => {
+      mockStepperProps[props.label] = props;
+      return React.createElement(Stepper, props);
+    },
+    TVSettingsTextInput: jest.requireActual(
+      "@/components/tv/settings/TVSettingsTextInput",
+    ).TVSettingsTextInput,
+    TVSettingsToggle: jest.requireActual(
+      "@/components/tv/settings/TVSettingsToggle",
+    ).TVSettingsToggle,
+    useTVBelowTabBarContentTop: () => 0,
+  };
+});
 jest.mock("@/components/login/TVPasswordEntryModal", () => ({
   TVPasswordEntryModal: () => null,
 }));
@@ -41,7 +61,20 @@ let mockSyncPlayAvailable = true;
 let mockPinPrompt: { visible: boolean; onClose: () => void } | null = null;
 const mockShowUserSwitchModal = jest.fn();
 const mockRequestTVFocus = jest.fn();
+/** Every settings row calls this hook once for each render. */
+let mockRowRenders = 0;
 
+jest.mock("@/components/tv/hooks/useTVFocusAnimation", () => {
+  const actual = jest.requireActual(
+    "@/components/tv/hooks/useTVFocusAnimation",
+  );
+  return {
+    useTVFocusAnimation: (...args: unknown[]) => {
+      mockRowRenders++;
+      return actual.useTVFocusAnimation(...args);
+    },
+  };
+});
 jest.mock("@/components/login/TVPINEntryModal", () => ({
   TVPINEntryModal: (props: { visible: boolean; onClose: () => void }) => {
     mockPinPrompt = props;
@@ -60,9 +93,20 @@ jest.mock(
 jest.mock("@/components/BitrateSelector", () => ({
   BITRATES: [{ key: "Max", value: undefined }],
 }));
+/** The settings the page renders; specs mutate it to re-render new values. */
+let mockSettings: Record<string, unknown> = {};
+/** Records writes and applies them to mockSettings, like the real hook. */
+const mockUpdateSettings = jest.fn((patch: Record<string, unknown>) => {
+  Object.assign(mockSettings, patch);
+});
 jest.mock("@/utils/atoms/settings", () => ({
   ...jest.requireActual("@/utils/atoms/settings"),
   ...jest.requireActual("@/test-utils/settings").makeSettingsModule(),
+  useSettings: () => ({
+    settings: mockSettings,
+    updateSettings: mockUpdateSettings,
+    pluginSettings: undefined,
+  }),
 }));
 jest.mock(
   "@/utils/atoms/api",
@@ -84,8 +128,9 @@ jest.mock("@/providers/AudioStorage", () => ({ clearCache: jest.fn() }));
 jest.mock("@/hooks/useMediaPreferences", () => ({
   useMediaPreferences: () => ({ cultures: [] }),
 }));
+const mockShowOptions = jest.fn();
 jest.mock("@/hooks/useTVOptionModal", () => ({
-  useTVOptionModal: () => ({ showOptions: jest.fn() }),
+  useTVOptionModal: () => ({ showOptions: mockShowOptions }),
 }));
 jest.mock("@/hooks/useTVUserSwitchModal", () => ({
   useTVUserSwitchModal: () => ({
@@ -148,6 +193,14 @@ beforeEach(() => {
   mockPinPrompt = null;
   mockShowUserSwitchModal.mockReset();
   mockRequestTVFocus.mockReset();
+  mockRowRenders = 0;
+  mockSettings = {
+    ...jest.requireActual("@/utils/atoms/settings").defaultValues,
+  };
+  mockUpdateSettings.mockClear();
+  mockShowOptions.mockReset();
+  mockOptionRowProps = {};
+  mockStepperProps = {};
 });
 
 describe("TV settings tab", () => {
@@ -209,5 +262,101 @@ describe("TV settings tab", () => {
     expect(
       textsOf(mockRequestTVFocus.mock.calls[0][0]?.props?.children),
     ).toContain("home.settings.switch_user.switch_user");
+  });
+
+  // Each row was handed a new handler on every render of the page, so a state
+  // change in the page re-rendered all 75 rows, about 600 ms on an Apple TV HD.
+  test("a state change in the page does not re-render its rows", async () => {
+    mockServers = [serverWithTwoAccounts()];
+    const { getByText } = await render(<SettingsTV />, {
+      wrapper: QueryWrapper,
+    });
+    await fireEvent.press(getByText("home.settings.switch_user.switch_user"));
+    const { onAccountSelect } = mockShowUserSwitchModal.mock.calls[0][2];
+    const rows = mockRowRenders;
+    expect(rows).toBeGreaterThan(20);
+
+    await act(async () => {
+      await onAccountSelect(mockServers[0].accounts[1]);
+    });
+
+    expect(mockPinPrompt?.visible).toBe(true);
+    // The page re-rendered; the rows whose values did not change did not.
+    expect(mockRowRenders - rows).toBeLessThan(5);
+  });
+
+  // A row's callback keeps its identity across a settings change — a new
+  // function per render is what used to re-render every row — and still
+  // runs the latest closure: the option modal gets the new selection, and
+  // the stepper computes from the new value.
+  test("keeps row callbacks stable and acting on the latest settings", async () => {
+    const { getByText, queryByText, rerender } = await render(<SettingsTV />, {
+      wrapper: QueryWrapper,
+    });
+
+    // Steppers show a formatted value on the first paint — an earlier
+    // dispatcher looked the formatter up in the committed rows and came
+    // back blank until the mount effect landed.
+    getByText("1.0x");
+    getByText("10s");
+    expect(queryByText("60%")).toBeNull();
+
+    const inactivityLabel = "home.settings.security.inactivity_timeout.title";
+    const propsBefore = mockOptionRowProps[inactivityLabel];
+    const pressBefore = propsBefore.onPress as () => void;
+    expect(typeof pressBefore).toBe("function");
+
+    // A committed settings change: the page re-renders with the new value.
+    mockSettings = {
+      ...mockSettings,
+      inactivityTimeout: InactivityTimeout.FiveMinutes,
+    };
+    await rerender(<SettingsTV />);
+
+    // The same callback survives the re-render...
+    expect(mockOptionRowProps[inactivityLabel].onPress).toBe(pressBefore);
+
+    // ...and still opens the modal with the latest options: the timeout set
+    // after it was captured is the selected one, not the Disabled the page
+    // mounted with.
+    await act(async () => {
+      pressBefore();
+    });
+    const optionModal = mockShowOptions.mock.calls.at(-1)?.[0] as {
+      options: { value: InactivityTimeout; selected: boolean }[];
+      onSelect: (value: InactivityTimeout) => void;
+    };
+    expect(optionModal.options.find((option) => option.selected)?.value).toBe(
+      InactivityTimeout.FiveMinutes,
+    );
+
+    // And the modal's select writes through the latest updateSettings.
+    await act(async () => {
+      optionModal.onSelect(InactivityTimeout.ThirtyMinutes);
+    });
+    expect(mockUpdateSettings).toHaveBeenLastCalledWith({
+      inactivityTimeout: InactivityTimeout.ThirtyMinutes,
+    });
+
+    // A stepper computes from the latest committed settings, too: with
+    // subtitleSize at 2.95 its plus press lands on the 3.0 cap rather than
+    // on the 1.0 the row mounted with.
+    const stepperLabel = "home.settings.subtitles.subtitle_size";
+    const increaseBefore = mockStepperProps[stepperLabel]
+      .onIncrease as () => void;
+    expect(typeof increaseBefore).toBe("function");
+    mockSettings = { ...mockSettings, subtitleSize: 2.95 };
+    await rerender(<SettingsTV />);
+    expect(mockStepperProps[stepperLabel].onIncrease).toBe(increaseBefore);
+    await act(async () => {
+      increaseBefore();
+    });
+    expect(mockUpdateSettings).toHaveBeenLastCalledWith({ subtitleSize: 3 });
+
+    // A formatted value is there the moment a conditional stepper first
+    // appears, not after a commit effect catches up.
+    mockSettings = { ...mockSettings, subtitleBackground: true };
+    await rerender(<SettingsTV />);
+    getByText("60%");
   });
 });

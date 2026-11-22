@@ -1,4 +1,4 @@
-import type React from "react";
+import React from "react";
 import { useTranslation } from "react-i18next";
 import { TVSettingsOptionButton, TVSettingsToggle } from "@/components/tv";
 import {
@@ -20,7 +20,7 @@ import {
  * The Auto settings of the TV settings page, as the phone has them in its
  * playback settings: Auto plays on TV as well.
  */
-export const TVAutoQualitySettings: React.FC = () => {
+const TVAutoQualitySettingsComponent: React.FC = () => {
   const { settings, updateSettings, pluginSettings } = useSettings();
   const { t, i18n } = useTranslation();
   const { showOptions } = useTVOptionModal();
@@ -111,3 +111,6 @@ export const TVAutoQualitySettings: React.FC = () => {
     </>
   );
 };
+
+// It takes no props, so a re-render of the settings page skips it.
+export const TVAutoQualitySettings = React.memo(TVAutoQualitySettingsComponent);

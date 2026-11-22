@@ -18,7 +18,7 @@ export interface TVSettingsStepperProps {
   disabledByAdmin?: boolean;
 }
 
-export const TVSettingsStepper: React.FC<TVSettingsStepperProps> = ({
+const TVSettingsStepperComponent: React.FC<TVSettingsStepperProps> = ({
   label,
   value,
   onDecrease,
@@ -147,3 +147,7 @@ export const TVSettingsStepper: React.FC<TVSettingsStepperProps> = ({
     </View>
   );
 };
+
+// Memoized: the settings page gives it stable handlers, so a re-render of the
+// page skips the rows whose values did not change.
+export const TVSettingsStepper = React.memo(TVSettingsStepperComponent);

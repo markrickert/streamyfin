@@ -23,7 +23,7 @@ export interface TVSettingsTextInputProps {
   disabledByAdmin?: boolean;
 }
 
-export const TVSettingsTextInput: React.FC<TVSettingsTextInputProps> = ({
+const TVSettingsTextInputComponent: React.FC<TVSettingsTextInputProps> = ({
   label,
   value,
   placeholder,
@@ -113,3 +113,7 @@ export const TVSettingsTextInput: React.FC<TVSettingsTextInputProps> = ({
     </Pressable>
   );
 };
+
+// Memoized: the settings page gives it stable handlers, so a re-render of the
+// page skips the rows whose values did not change.
+export const TVSettingsTextInput = React.memo(TVSettingsTextInputComponent);

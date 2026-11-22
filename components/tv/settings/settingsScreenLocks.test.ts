@@ -43,31 +43,38 @@ interface Control {
   lock?: string;
 }
 
-/** Each TV settings control on the screen, with the settings it writes and its lock. */
-const controls = (source: string): Control[] =>
-  [...source.matchAll(/<TVSettings\w+\b/g)].map((match) => {
-    const start = match.index ?? 0;
-    // The opening tag ends at the first ">" outside the braces of its props.
-    let end = start;
-    let depth = 0;
-    while (end < source.length) {
-      const char = source[end];
-      if (char === "{") depth++;
-      else if (char === "}") depth--;
-      else if (char === ">" && depth === 0) break;
-      end++;
-    }
-    const tag = source.slice(start, end);
+/**
+ * Each settings descriptor on the screen, with the settings its actions write
+ * and the lock its props show. The screen renders the descriptors through one
+ * keyed switch, so the writes no longer sit in the control's opening tag.
+ */
+const controls = (source: string): Control[] => {
+  const entriesStart = source.indexOf("const entries: SettingEntry[]");
+  const entriesEnd = source.indexOf("const committedEntries");
+  if (entriesStart === -1 || entriesEnd === -1) {
+    throw new Error("settings.tv.tsx entries not found");
+  }
+  const entries = source.slice(entriesStart, entriesEnd);
+  const starts = [
+    ...entries.matchAll(/kind: "(?:option|toggle|stepper|input)"/g),
+  ].map((match) => match.index ?? 0);
+
+  return starts.map((start, index) => {
+    const descriptor = entries.slice(
+      start,
+      starts[index + 1] ?? entries.length,
+    );
     return {
       // The audio and subtitle choices write through updateMediaSettings.
       keys: [
-        ...tag.matchAll(
+        ...descriptor.matchAll(
           /\b(?:updateSettings|updateMediaSettings)\(\{\s*(\w+)/g,
         ),
       ].map((write) => write[1]),
-      lock: tag.match(/disabledByAdmin=\{([^}]*)\}/)?.[1],
+      lock: descriptor.match(/disabledByAdmin:\s*([^,\n]+)/)?.[1],
     };
   });
+};
 
 describe("the TV settings screen", () => {
   const writing = controls(readFileSync(SCREEN, "utf8")).filter(

@@ -14,7 +14,7 @@ export interface TVSettingsRowProps {
   disabled?: boolean;
 }
 
-export const TVSettingsRow: React.FC<TVSettingsRowProps> = ({
+const TVSettingsRowComponent: React.FC<TVSettingsRowProps> = ({
   label,
   value,
   onPress,
@@ -75,3 +75,7 @@ export const TVSettingsRow: React.FC<TVSettingsRowProps> = ({
     </Pressable>
   );
 };
+
+// Memoized: the settings page gives it stable handlers, so a re-render of the
+// page skips the rows whose values did not change.
+export const TVSettingsRow = React.memo(TVSettingsRowComponent);

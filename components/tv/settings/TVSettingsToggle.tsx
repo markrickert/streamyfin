@@ -19,7 +19,7 @@ export interface TVSettingsToggleProps {
   disabledByAdmin?: boolean;
 }
 
-export const TVSettingsToggle: React.FC<TVSettingsToggleProps> = ({
+const TVSettingsToggleComponent: React.FC<TVSettingsToggleProps> = ({
   label,
   value,
   onToggle,
@@ -98,3 +98,7 @@ export const TVSettingsToggle: React.FC<TVSettingsToggleProps> = ({
     </Pressable>
   );
 };
+
+// Memoized: the settings page gives it stable handlers, so a re-render of the
+// page skips the rows whose values did not change.
+export const TVSettingsToggle = React.memo(TVSettingsToggleComponent);
