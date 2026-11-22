@@ -43,29 +43,18 @@ interface Control {
   lock?: string;
 }
 
-/** Each TV settings control on the screen, with the settings it writes and its lock. */
+/**
+ * Each TV settings row descriptor on the screen, with the setting it writes
+ * and its lock. The screen is data driven (docs: the `items` list in
+ * settings.tv.tsx), so a control is a flat object literal whose `setting`
+ * names the key the row writes.
+ */
 const controls = (source: string): Control[] =>
-  [...source.matchAll(/<TVSettings\w+\b/g)].map((match) => {
-    const start = match.index ?? 0;
-    // The opening tag ends at the first ">" outside the braces of its props.
-    let end = start;
-    let depth = 0;
-    while (end < source.length) {
-      const char = source[end];
-      if (char === "{") depth++;
-      else if (char === "}") depth--;
-      else if (char === ">" && depth === 0) break;
-      end++;
-    }
-    const tag = source.slice(start, end);
+  [...source.matchAll(/\{[^{}]*setting:\s*"(\w+)"[^{}]*\}/g)].map((match) => {
+    const descriptor = match[0];
     return {
-      // The audio and subtitle choices write through updateMediaSettings.
-      keys: [
-        ...tag.matchAll(
-          /\b(?:updateSettings|updateMediaSettings)\(\{\s*(\w+)/g,
-        ),
-      ].map((write) => write[1]),
-      lock: tag.match(/disabledByAdmin=\{([^}]*)\}/)?.[1],
+      keys: [match[1]],
+      lock: descriptor.match(/disabledByAdmin:\s*([^,}\n]+)/)?.[1],
     };
   });
 

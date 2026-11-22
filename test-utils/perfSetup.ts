@@ -33,6 +33,11 @@ jest.mock(
   "react-native-mmkv",
   () => jest.requireActual("@/test-utils/mmkv").mmkvModule,
 );
+// Native reachability: the real module crashes reading its native config in
+// Jest. The unit config maps the same double through moduleNameMapper.
+jest.mock("@react-native-community/netinfo", () =>
+  jest.requireActual("@react-native-community/netinfo/jest/netinfo-mock.js"),
+);
 jest.mock(
   "react-native-reanimated",
   () => jest.requireActual("@/test-utils/reanimated").reanimatedModule,
