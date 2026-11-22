@@ -116,7 +116,9 @@ Build and tooling:
 - `expo-image-prebuilt-glide-logs` | Expo's prebuilt expo-image AAR ships with Glide logs on, every image URL (trickplay ApiKey included) reaches logcat; built from source instead
 - `repack-shrunk-resources-missing-attrs` | AGP 9's R8 resource shrinking leaves XML naming attributes it removed; apktool cannot relink them, so the Android repack declares them and builds again
 - `expo-prebuilt-modules-need-matching-rn` | the prebuilt ExpoModulesCore uses React core classes of the RN patch the SDK targets; expo-modules-core 58.0.30 on react-native-tvos 0.88.0-0 dies in dyld at every iOS launch while the build stays green
-- `maestro-cannot-drive-tvos` | Maestro 2.11.0 hangs on a tvOS simulator (tvOS support is an unmerged PR); simctl screenshots work, input is the gap. Android TV is fine
+- `maestro-cannot-drive-tvos` | Maestro 2.11.0 hangs on a tvOS simulator (tvOS support is an unmerged PR); simctl screenshots work, input is the gap, filled by AppleScript keys into Xcode 27's DeviceHub (`tvos.sh`). Android TV is fine
+- `tv-center-on-a-card-plays-it` | on TV, Select on a Home card starts playback and touch does nothing on rows; a flow that must not change the account opens no title
+- `android-tv-emulator-blank-screenshots-without-gpu` | `AndroidTV_API36` screenshots come back blank unless the emulator starts with `-gpu host`
 - `ios-simulator-password-autofill-blocks-typing` | with AutoFill Passwords on, the simulator covers every secure field and nothing types; turn it off once per simulator (`ios-disable-autofill.yml`)
 - `ios-accessibility-tree-differs-from-android` | on iOS a row's label wraps its icon glyphs (match `.*text.*`), sheet contents are not in the tree, the open Search tab collapses the tab bar
 
