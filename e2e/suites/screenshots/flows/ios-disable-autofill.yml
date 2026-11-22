@@ -1,0 +1,22 @@
+# One-time setup for an iOS simulator: turns Password AutoFill off. With it on, the simulator
+# draws an "Automatic Strong Password cover view" over every secure text field, the keyboard
+# never opens, and a flow cannot type a password. It changes the simulator, not the app.
+appId: com.apple.Preferences
+---
+- launchApp:
+    stopApp: true
+- tapOn: "General"
+- scrollUntilVisible:
+    element: ".*AutoFill.*"
+- tapOn: ".*AutoFill.*"
+- extendedWaitUntil:
+    visible: "__settle__"
+    timeout: 2500
+    optional: true
+- tapOn:
+    point: "92%,20%"
+- extendedWaitUntil:
+    visible: "__settle__"
+    timeout: 1500
+    optional: true
+- takeScreenshot: autofill-off

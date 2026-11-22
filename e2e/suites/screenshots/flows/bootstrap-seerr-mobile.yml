@@ -1,0 +1,45 @@
+# Connects the signed-in phone app to Seerr, so the Seerr screens exist for the screenshot pass.
+# Run after bootstrap-login-mobile.yml, once per build: that flow clears the app's state, and the
+# Seerr settings go with it. The Seerr sign-in posts the Jellyfin username and this password, so
+# the Seerr server's own Jellyfin needs a user with the same name and password.
+# Reads MAESTRO_SEERR_URL and MAESTRO_SEERR_PASS from the environment: see .env.example.
+# Run: e2e/suites/screenshots/run.sh bootstrap-seerr-mobile <out dir> [device]
+appId: com.fredrikburmester.streamyfin
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Home"
+    timeout: 60000
+- runFlow: _tap-more.yml
+- tapOn: ".*Settings.*"
+- scrollUntilVisible:
+    element: ".*Plugins.*"
+- tapOn: ".*Plugins.*"
+- tapOn: ".*Seerr.*"
+- tapOn: "Enter jellyseerr server url"
+- eraseText: 100
+# On iOS the tap leaves the cursor at the start, so eraseText leaves what follows it ("url").
+# A tap right of the text moves the cursor to the end.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          point: "85%,27%"
+      - eraseText: 20
+- inputText: ${MAESTRO_SEERR_URL}
+- hideKeyboard:
+    optional: true
+# The first Login checks the address (the button reads Connect on iOS once the fields show); the password field only appears after it.
+- tapOn: "Login|Connect"
+- extendedWaitUntil:
+    visible: "Enter password for Jellyfin user.*"
+    timeout: 20000
+- tapOn: "Enter password for Jellyfin user.*"
+- inputText: ${MAESTRO_SEERR_PASS}
+- hideKeyboard:
+    optional: true
+- tapOn: "Login|Connect"
+- extendedWaitUntil:
+    visible: ".*Reset.*"
+    timeout: 30000

@@ -1,0 +1,202 @@
+#!/usr/bin/env bun
+/**
+ * Pairs the screenshots of a "before" and an "after" run by file name, diffs each pair, and
+ * writes one before | after | diff image per screen plus a summary.md ranked by drift.
+ *
+ *   bun e2e/suites/screenshots/compare.ts --before <dir> --after <dir> --out <dir> [--noise <dir>] [--masks <file.json>]
+ *
+ * --noise is a second run of the "before" build. Posters, blurhash and decode timing differ
+ * between two runs of the same build, so the drift of before vs noise is the floor a screen
+ * must clear before its change counts as color drift. Without it every difference is reported.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import pixelmatch from "pixelmatch";
+import { PNG } from "pngjs";
+
+/** pixelmatch color distance, 0 to 1: below it two pixels count as the same. */
+const PIXEL_THRESHOLD = 0.1;
+/** A screen whose drift is under this share of its pixels, and under the noise floor, is "unchanged". */
+const MIN_DRIFT_PERCENT = 0.05;
+/** Drift must exceed the noise floor by this factor to be flagged. */
+const NOISE_MARGIN = 2;
+const COMPOSITE_SCALE = 2;
+const GAP = 16;
+
+function parseArgs(argv: string[]): Record<string, string> {
+  const args: Record<string, string> = {};
+  for (let i = 0; i < argv.length; i += 2) {
+    const key = argv[i];
+    const value = argv[i + 1];
+    if (!key?.startsWith("--") || value === undefined) {
+      throw new Error(`Expected --name value pairs, got ${key}`);
+    }
+    args[key.slice(2)] = value;
+  }
+  return args;
+}
+
+/** Every png under a run folder, keyed by its file name without extension. */
+function collect(dir: string): Map<string, string> {
+  const found = new Map<string, string>();
+  const walk = (current: string) => {
+    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith(".png") && full.includes("takeScreenshot")) {
+        found.set(entry.name.replace(/\.png$/, ""), full);
+      }
+    }
+  };
+  walk(dir);
+  return found;
+}
+
+/** Per screen, regions as [x, y, width, height] fractions of the image, painted black before diffing. */
+type Masks = Record<string, [number, number, number, number][]>;
+
+/**
+ * Screens print things that must not reach a PR (the session token) or that always differ between
+ * two builds (the build's commit SHA). A fraction survives a different device size.
+ */
+function applyMasks(image: PNG, regions: Masks[string] = []): PNG {
+  for (const [fx, fy, fw, fh] of regions) {
+    const x0 = Math.floor(fx * image.width);
+    const y0 = Math.floor(fy * image.height);
+    const x1 = Math.min(image.width, Math.ceil((fx + fw) * image.width));
+    const y1 = Math.min(image.height, Math.ceil((fy + fh) * image.height));
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const i = (y * image.width + x) * 4;
+        image.data[i] = 0;
+        image.data[i + 1] = 0;
+        image.data[i + 2] = 0;
+        image.data[i + 3] = 255;
+      }
+    }
+  }
+  return image;
+}
+
+const read = (file: string, regions: Masks[string] = []) =>
+  applyMasks(PNG.sync.read(fs.readFileSync(file)), [
+    ...(masks["*"] ?? []),
+    ...regions,
+  ]);
+
+/** Differing pixels as a percentage of the image, or null when the sizes differ. */
+function drift(a: PNG, b: PNG, output?: PNG): number | null {
+  if (a.width !== b.width || a.height !== b.height) return null;
+  const changed = pixelmatch(
+    a.data,
+    b.data,
+    output?.data ?? null,
+    a.width,
+    a.height,
+    {
+      threshold: PIXEL_THRESHOLD,
+      includeAA: false,
+    },
+  );
+  return (changed / (a.width * a.height)) * 100;
+}
+
+function downscale(src: PNG, factor: number): PNG {
+  const width = Math.floor(src.width / factor);
+  const height = Math.floor(src.height / factor);
+  const out = new PNG({ width, height });
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const sum = [0, 0, 0, 0];
+      for (let dy = 0; dy < factor; dy++) {
+        for (let dx = 0; dx < factor; dx++) {
+          const i = ((y * factor + dy) * src.width + (x * factor + dx)) * 4;
+          for (let c = 0; c < 4; c++) sum[c] += src.data[i + c];
+        }
+      }
+      const o = (y * width + x) * 4;
+      for (let c = 0; c < 4; c++) out.data[o + c] = sum[c] / (factor * factor);
+    }
+  }
+  return out;
+}
+
+function composite(panels: PNG[]): PNG {
+  const height = Math.max(...panels.map((p) => p.height));
+  const width =
+    panels.reduce((sum, p) => sum + p.width, 0) + GAP * (panels.length - 1);
+  const out = new PNG({ width, height });
+  out.data.fill(0);
+  let left = 0;
+  for (const panel of panels) {
+    PNG.bitblt(panel, out, 0, 0, panel.width, panel.height, left, 0);
+    left += panel.width + GAP;
+  }
+  return out;
+}
+
+const args = parseArgs(process.argv.slice(2));
+for (const required of ["before", "after", "out"]) {
+  if (!args[required]) throw new Error(`Missing --${required}`);
+}
+
+const before = collect(args.before);
+const after = collect(args.after);
+const noise = args.noise ? collect(args.noise) : new Map<string, string>();
+const masks: Masks = args.masks
+  ? JSON.parse(fs.readFileSync(args.masks, "utf8"))
+  : {};
+fs.mkdirSync(args.out, { recursive: true });
+
+type Row = {
+  name: string;
+  percent: number | null;
+  floor: number | null;
+  flagged: boolean;
+};
+const rows: Row[] = [];
+const onlyOne: string[] = [];
+
+for (const name of [...before.keys()].sort()) {
+  const afterFile = after.get(name);
+  if (!afterFile) {
+    onlyOne.push(`${name} (no after shot)`);
+    continue;
+  }
+  const a = read(before.get(name) as string, masks[name]);
+  const b = read(afterFile, masks[name]);
+  const diff = new PNG({ width: a.width, height: a.height });
+  const percent = drift(a, b, diff);
+  const noiseFile = noise.get(name);
+  const floor = noiseFile ? drift(a, read(noiseFile, masks[name])) : null;
+  const flagged =
+    percent === null ||
+    (percent > MIN_DRIFT_PERCENT &&
+      (floor === null || percent > floor * NOISE_MARGIN));
+  rows.push({ name, percent, floor, flagged });
+  if (percent !== null) {
+    const panels = [a, b, diff].map((p) => downscale(p, COMPOSITE_SCALE));
+    fs.writeFileSync(
+      path.join(args.out, `${name}.png`),
+      PNG.sync.write(composite(panels)),
+    );
+  }
+}
+for (const name of after.keys()) {
+  if (!before.has(name)) onlyOne.push(`${name} (no before shot)`);
+}
+
+rows.sort((x, y) => (y.percent ?? 100) - (x.percent ?? 100));
+const fmt = (n: number | null) =>
+  n === null ? "size differs" : `${n.toFixed(2)}%`;
+const lines = [
+  "| Screen | Drift | Noise floor | Verdict |",
+  "| --- | --- | --- | --- |",
+  ...rows.map(
+    (r) =>
+      `| ${r.name} | ${fmt(r.percent)} | ${r.floor === null ? "n/a" : fmt(r.floor)} | ${r.flagged ? "**changed**" : "unchanged"} |`,
+  ),
+];
+if (onlyOne.length) lines.push("", `Unpaired: ${onlyOne.join(", ")}`);
+fs.writeFileSync(path.join(args.out, "summary.md"), `${lines.join("\n")}\n`);
+console.log(lines.join("\n"));

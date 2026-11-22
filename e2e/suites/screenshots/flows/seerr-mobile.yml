@@ -1,0 +1,48 @@
+# Seerr screens on a phone: Discover, a search and a title's page. Needs
+# bootstrap-seerr-mobile.yml to have run on this build. Discover rows are live TMDB data, so the
+# noise floor decides whether they count; "Iron Man" is a fixed title for the pages below.
+# Read-only: nothing here may create a request, which would change the Seerr server.
+appId: com.fredrikburmester.streamyfin
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Continue Watching"
+    timeout: 60000
+- tapOn: "Search"
+- hideKeyboard:
+    optional: true
+- tapOn: "Discover"
+- extendedWaitUntil:
+    visible: "Trending"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "__settle__"
+    timeout: 6000
+    optional: true
+- takeScreenshot: 10-seerr-discover
+
+- tapOn: '.*Search\.\.\..*'
+- inputText: "Iron Man"
+- hideKeyboard:
+    optional: true
+- extendedWaitUntil:
+    visible: ".*Iron Man.*"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "__settle__"
+    timeout: 6000
+    optional: true
+- takeScreenshot: 11-seerr-search
+
+# First result: Iron Man (2008). The request sheet is deliberately not opened: its button creates
+# a request on the Seerr server, and a mistimed tap would submit one.
+- tapOn:
+    point: "17%,27%"
+- extendedWaitUntil:
+    visible: ".*Iron Man.*"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "__settle__"
+    timeout: 6000
+    optional: true
+- takeScreenshot: 12-seerr-detail

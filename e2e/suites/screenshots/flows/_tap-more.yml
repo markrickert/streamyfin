@@ -1,0 +1,15 @@
+# Opens the More tab. On iOS the Library header menu button is also labelled "More", so the
+# label is ambiguous there and the tab is tapped by position instead.
+appId: com.fredrikburmester.streamyfin
+---
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          point: "64%,94%"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "More"
