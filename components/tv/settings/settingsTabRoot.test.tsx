@@ -9,27 +9,24 @@ import type { SavedServer } from "@/utils/secureCredentials";
 
 jest.mock("@/components/tv", () => ({
   TVBelowTabBar: ({ children }: { children: React.ReactNode }) => children,
-  TVCustomHeadersSection: () => null,
-  TVLogoutButton: () => null,
-  TVSectionHeader: () => null,
-  // The rows render for real: a mock that returns null hides the native prop
-  // `hasTVPreferredFocus` lands on, which is the whole point of the spec below.
-  // Why that prop matters on a tab root: docs/conventions/tv.md.
+  useTVBelowTabBarContentTop: () => 0,
+  // TVAutoQualitySettings takes its rows off the barrel; they render for real.
   TVSettingsOptionButton: jest.requireActual(
     "@/components/tv/settings/TVSettingsOptionButton",
   ).TVSettingsOptionButton,
-  TVSettingsRow: jest.requireActual("@/components/tv/settings/TVSettingsRow")
-    .TVSettingsRow,
-  TVSettingsStepper: jest.requireActual(
-    "@/components/tv/settings/TVSettingsStepper",
-  ).TVSettingsStepper,
-  TVSettingsTextInput: jest.requireActual(
-    "@/components/tv/settings/TVSettingsTextInput",
-  ).TVSettingsTextInput,
   TVSettingsToggle: jest.requireActual(
     "@/components/tv/settings/TVSettingsToggle",
   ).TVSettingsToggle,
-  useTVBelowTabBarContentTop: () => 0,
+}));
+// The rows render for real through TVSettingsList: a mock that returns null
+// hides the native prop `hasTVPreferredFocus` lands on, which is the whole
+// point of the spec below. Why that prop matters on a tab root:
+// docs/conventions/tv.md.
+jest.mock("@/components/tv/settings/TVCustomHeadersSection", () => ({
+  TVCustomHeadersSection: () => null,
+}));
+jest.mock("@/components/tv/settings/TVLogoutButton", () => ({
+  TVLogoutButton: () => null,
 }));
 jest.mock("@/components/login/TVPasswordEntryModal", () => ({
   TVPasswordEntryModal: () => null,
