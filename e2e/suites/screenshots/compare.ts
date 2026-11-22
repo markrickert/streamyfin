@@ -18,6 +18,12 @@ import { PNG } from "pngjs";
 const PIXEL_THRESHOLD = 0.1;
 /** A screen whose drift is under this share of its pixels, and under the noise floor, is "unchanged". */
 const MIN_DRIFT_PERCENT = 0.05;
+/**
+ * pixelmatch ignores a small, even shift such as white to #ECEDEE across all the text of a screen,
+ * which is the change a palette refactor makes. A screen also counts as changed when this share of
+ * its pixels moved by SHIFT_MIN_CHANNEL_DELTA or more, and more than twice the noise floor's share.
+ */
+const MIN_SHIFTED_PERCENT = 0.02;
 /** Drift must exceed the noise floor by this factor to be flagged. */
 const NOISE_MARGIN = 2;
 /** A pixel pair counts toward a color shift only when some channel moved at least this much. */
@@ -106,6 +112,21 @@ function drift(a: PNG, b: PNG, output?: PNG): number | null {
   return (changed / (a.width * a.height)) * 100;
 }
 
+/** Share of pixels with a channel that moved by SHIFT_MIN_CHANNEL_DELTA or more, or null when the sizes differ. */
+function shifted(a: PNG, b: PNG): number | null {
+  if (a.width !== b.width || a.height !== b.height) return null;
+  let count = 0;
+  for (let i = 0; i < a.data.length; i += 4) {
+    const delta = Math.max(
+      Math.abs(a.data[i] - b.data[i]),
+      Math.abs(a.data[i + 1] - b.data[i + 1]),
+      Math.abs(a.data[i + 2] - b.data[i + 2]),
+    );
+    if (delta >= SHIFT_MIN_CHANNEL_DELTA) count++;
+  }
+  return (count / (a.width * a.height)) * 100;
+}
+
 const hex = (data: Buffer, i: number) =>
   `#${[0, 1, 2].map((c) => data[i + c].toString(16).padStart(2, "0")).join("")}`.toUpperCase();
 
@@ -186,6 +207,8 @@ type Row = {
   name: string;
   percent: number | null;
   floor: number | null;
+  shifted: number | null;
+  shiftFloor: number | null;
   flagged: boolean;
   shifts: string;
 };
@@ -204,14 +227,25 @@ for (const name of [...before.keys()].sort()) {
   const percent = drift(a, b, diff);
   const noiseFile = noise.get(name);
   const floor = noiseFile ? drift(a, read(noiseFile, masks[name])) : null;
-  const flagged =
-    percent === null ||
-    (percent > MIN_DRIFT_PERCENT &&
-      (floor === null || percent > floor * NOISE_MARGIN));
+  const shiftedPercent = shifted(a, b);
+  const shiftFloor = noiseFile
+    ? shifted(a, read(noiseFile, masks[name]))
+    : null;
+  const driftFlagged =
+    percent !== null &&
+    percent > MIN_DRIFT_PERCENT &&
+    (floor === null || percent > floor * NOISE_MARGIN);
+  const shiftFlagged =
+    shiftedPercent !== null &&
+    shiftedPercent > MIN_SHIFTED_PERCENT &&
+    (shiftFloor === null || shiftedPercent > shiftFloor * NOISE_MARGIN);
+  const flagged = percent === null || driftFlagged || shiftFlagged;
   rows.push({
     name,
     percent,
     floor,
+    shifted: shiftedPercent,
+    shiftFloor,
     flagged,
     shifts: flagged ? colorShifts(a, b) : "",
   });
@@ -227,15 +261,17 @@ for (const name of after.keys()) {
   if (!before.has(name)) onlyOne.push(`${name} (no before shot)`);
 }
 
-rows.sort((x, y) => (y.percent ?? 100) - (x.percent ?? 100));
+const weight = (r: Row) =>
+  r.percent === null ? 100 : Math.max(r.percent, r.shifted ?? 0);
+rows.sort((x, y) => weight(y) - weight(x));
 const fmt = (n: number | null) =>
   n === null ? "size differs" : `${n.toFixed(2)}%`;
 const lines = [
-  "| Screen | Drift | Noise floor | Verdict | Main color shifts |",
-  "| --- | --- | --- | --- | --- |",
+  "| Screen | Drift | Noise floor | Shifted | Shift floor | Verdict | Main color shifts |",
+  "| --- | --- | --- | --- | --- | --- | --- |",
   ...rows.map(
     (r) =>
-      `| ${r.name} | ${fmt(r.percent)} | ${r.floor === null ? "n/a" : fmt(r.floor)} | ${r.flagged ? "**changed**" : "unchanged"} | ${r.shifts} |`,
+      `| ${r.name} | ${fmt(r.percent)} | ${r.floor === null ? "n/a" : fmt(r.floor)} | ${fmt(r.shifted)} | ${r.shiftFloor === null ? "n/a" : fmt(r.shiftFloor)} | ${r.flagged ? "**changed**" : "unchanged"} | ${r.shifts} |`,
   ),
 ];
 if (onlyOne.length) lines.push("", `Unpaired: ${onlyOne.join(", ")}`);
