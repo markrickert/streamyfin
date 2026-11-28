@@ -80,30 +80,6 @@ export const VARIANT_META: Record<string, VariantMeta> = {
     repackJob: "🍎 Repack iOS Phone (Simulator Release)",
     buildStep: "🍎 Build iOS Phone (Simulator Release)",
   },
-  "ios-tv-release-simulator-unsigned": {
-    label: "iOS TV",
-    icon: "🍎",
-    target: "💻 Simulator Release .app",
-    fileType: "TAR",
-    repackJob: "🍎 Repack iOS TV (Simulator Release)",
-    buildStep: "🍎 Build iOS TV (Simulator Release)",
-  },
-  "android-phone-release-device-debugkey-universal": {
-    label: "Android Phone",
-    icon: "🤖",
-    target: "🌐 Universal Release APK",
-    fileType: "APK",
-    repackJob: "🤖 Repack Android Phone (Universal Release APK)",
-    buildStep: "🤖 Build Android Phone (Universal Release APK)",
-  },
-  "android-tv-release-device-debugkey-universal": {
-    label: "Android TV",
-    icon: "🤖",
-    target: "🌐 Universal Release APK",
-    fileType: "APK",
-    repackJob: "🤖 Repack Android TV (Universal Release APK)",
-    buildStep: "🤖 Build Android TV (Universal Release APK)",
-  },
   "ios-phone-debug-simulator-unsigned": {
     label: "iOS Phone",
     icon: "🍎",
@@ -610,12 +586,12 @@ export const renderComment = (model: RenderModel): string => {
   body += `These CI builds are trimmed for size and speed. What that means for installing them:\n\n`;
   body += `| Artifact | Architectures | Installs on |\n`;
   body += `|---|---|---|\n`;
-  body += `| 🤖 Android Phone release APK (PR build) | \`arm64-v8a\` | Every 64-bit Android phone (all since ~2017). **Not** an x86_64 emulator or a 32-bit device. |\n`;
-  body += `| 📺 Android TV release APK (PR build) | \`arm64-v8a\` + \`armeabi-v7a\` | Modern boxes **and** older / cheap 32-bit Android TV sticks. No x86_64. |\n`;
-  body += `| 🤖 Android Universal Release & Dev Client APKs | \`arm64-v8a\` + \`armeabi-v7a\` + \`x86\` + \`x86_64\` (universal, 4 ABIs) | Any Android device or emulator, including x86_64 emulators. |\n`;
+  body += `| 🤖 Android Phone release APK (PR build) | \`arm64-v8a\` | Every 64-bit Android phone (all since ~2017) and Apple Silicon ARM64 Android emulators. **Not** Intel/Linux x86_64 emulators or 32-bit devices. |\n`;
+  body += `| 📺 Android TV release APK (PR build) | \`arm64-v8a\` + \`armeabi-v7a\` | Modern Android TV boxes, 32-bit TV sticks, and Apple Silicon ARM64 Android TV emulators. **Not** Intel/Linux x86_64 emulators. |\n`;
+  body += `| 🤖 Android Phone / Android TV Debug Dev Client APKs | Phone: \`arm64-v8a\` + \`x86_64\`; TV: \`arm64-v8a\` + \`armeabi-v7a\` + \`x86_64\` | Real devices plus both Apple Silicon ARM64 and Intel/Linux x86_64 emulators. |\n`;
   body += `| 🍎 iOS Phone / iOS TV IPA | \`arm64\` | All current iOS Phone / iOS TV devices. Sideload with SideStore, AltStore, LiveContainer, or TrollStore. |\n`;
   body += `| 🍎 iOS Phone / iOS TV simulator .app | \`arm64\` (simulator slice only) | Apple Silicon Mac simulators. Install with Expo Orbit or \`xcrun simctl\`. |\n\n`;
-  body += `**Why no x86_64 in the PR device APKs?** That slice only runs on Android emulators / Chromebooks, never a real phone or TV box — dropping it shrinks the APK and speeds up the build. The trimmed device APKs drop it, while the Universal Release and Dev Client APKs keep all four ABIs.\n\n`;
+  body += `**Why no x86_64 in the PR Release APKs?** That slice only runs on Intel/Linux Android emulators, never a real phone or TV box — dropping it shrinks the APK and speeds up the build. Apple Silicon ARM64 emulators run the \`arm64-v8a\` slice natively, and Intel/Linux x86_64 emulators can use the Debug Dev Client APKs, which carry the x86_64 slice.\n\n`;
   body += `**Retention:** PR builds expire after 7 days. Dev clients are shared across PRs and kept up to 90 days; they rebuild automatically when the native fingerprint changes.\n\n`;
   body += `**Runners:** Android Phone / Android TV on \`ubuntu-26.04\`; iOS Phone / iOS TV on Apple Silicon (\`xcode-27\`, macOS 27 with Xcode 27).\n\n`;
   body += `</details>\n\n`;

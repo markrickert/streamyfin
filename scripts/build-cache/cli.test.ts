@@ -410,9 +410,7 @@ describe("build-cache cli", () => {
   });
 
   it("handles repack happy path, --sentry passthrough, tmpdir working dir outside output dir, and miss", async () => {
-    const variant = variantById(
-      "android-phone-release-device-debugkey-universal",
-    )!;
+    const variant = variantById("android-phone-release-device-debugkey")!;
     const outputDir = join(tempDir, "outputs");
     mkdirSync(outputDir, { recursive: true });
     const outputPath = join(outputDir, "repacked.apk");

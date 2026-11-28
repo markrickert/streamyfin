@@ -267,15 +267,6 @@ jobs:
           artifact-name: ${{ fromJSON(steps.artifacts.outputs.plan).variants['ios-phone-release-simulator-unsigned'].name }}
           retention-days: 7
 
-      - name: 🤖 Build Android Phone (Universal Release APK)
-        id: android-phone-release-device-debugkey-universal
-        if: ${{ steps.prebuild.outcome == 'success' && fromJSON(inputs.plan).variants['android-phone-release-device-debugkey-universal'] != null }}
-        continue-on-error: true
-        uses: ./.github/actions/build-native-variant
-        with:
-          variant: android-phone-release-device-debugkey-universal
-          artifact-name: ${{ fromJSON(steps.artifacts.outputs.plan).variants['android-phone-release-device-debugkey-universal'].name }}
-          retention-days: 7
 
       - name: 🍎 Build iOS TV (Unsigned IPA)
         id: ios-tv-release-device-unsigned
@@ -317,25 +308,7 @@ jobs:
           artifact-name: ${{ fromJSON(steps.artifacts.outputs.plan).variants['android-tv-debug-device-debugkey'].name }}
           retention-days: 90
 
-      - name: 🍎 Build iOS TV (Simulator Release)
-        id: ios-tv-release-simulator-unsigned
-        if: ${{ steps.prebuild.outcome == 'success' && fromJSON(inputs.plan).variants['ios-tv-release-simulator-unsigned'] != null }}
-        continue-on-error: true
-        uses: ./.github/actions/build-native-variant
-        with:
-          variant: ios-tv-release-simulator-unsigned
-          artifact-name: ${{ fromJSON(steps.artifacts.outputs.plan).variants['ios-tv-release-simulator-unsigned'].name }}
-          retention-days: 7
 
-      - name: 🤖 Build Android TV (Universal Release APK)
-        id: android-tv-release-device-debugkey-universal
-        if: ${{ steps.prebuild.outcome == 'success' && fromJSON(inputs.plan).variants['android-tv-release-device-debugkey-universal'] != null }}
-        continue-on-error: true
-        uses: ./.github/actions/build-native-variant
-        with:
-          variant: android-tv-release-device-debugkey-universal
-          artifact-name: ${{ fromJSON(steps.artifacts.outputs.plan).variants['android-tv-release-device-debugkey-universal'].name }}
-          retention-days: 7
 
       - name: 💾 Save Android Gradle cache
         if: ${{ inputs.platform == 'android' && steps.prebuild.outcome == 'success' && steps.gradle-project.outputs.cache-hit != 'true' && !cancelled() }}

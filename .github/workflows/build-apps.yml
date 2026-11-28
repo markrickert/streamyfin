@@ -64,18 +64,12 @@ jobs:
       android_phone_debug_device_debugkey_name: ${{ steps.hash.outputs.android-phone-debug-device-debugkey_name }}
       android_tv_debug_device_debugkey_name: ${{ steps.hash.outputs.android-tv-debug-device-debugkey_name }}
       ios_phone_release_simulator_unsigned_name: ${{ steps.hash.outputs.ios-phone-release-simulator-unsigned_name }}
-      ios_tv_release_simulator_unsigned_name: ${{ steps.hash.outputs.ios-tv-release-simulator-unsigned_name }}
-      android_phone_release_device_debugkey_universal_name: ${{ steps.hash.outputs.android-phone-release-device-debugkey-universal_name }}
-      android_tv_release_device_debugkey_universal_name: ${{ steps.hash.outputs.android-tv-release-device-debugkey-universal_name }}
       ios_phone_source: ${{ steps.find.outputs.ios_phone }}
       ios_phone_unsigned_source: ${{ steps.find.outputs.ios_phone_unsigned }}
       ios_tv_unsigned_source: ${{ steps.find.outputs.ios_tv_unsigned }}
       android_phone_source: ${{ steps.find.outputs.android_phone }}
       android_tv_source: ${{ steps.find.outputs.android_tv }}
       ios_phone_release_sim_source: ${{ steps.find.outputs.ios_phone_release_sim }}
-      ios_tv_release_sim_source: ${{ steps.find.outputs.ios_tv_release_sim }}
-      android_phone_universal_source: ${{ steps.find.outputs.android_phone_universal }}
-      android_tv_universal_source: ${{ steps.find.outputs.android_tv_universal }}
       ios_phone_debug_simulator_unsigned_build: ${{ steps.ensure.outputs.ios-phone-debug-simulator-unsigned }}
       ios_tv_debug_simulator_unsigned_build: ${{ steps.ensure.outputs.ios-tv-debug-simulator-unsigned }}
       android_phone_debug_device_debugkey_build: ${{ steps.ensure.outputs.android-phone-debug-device-debugkey }}
@@ -157,9 +151,6 @@ jobs:
             "android_phone=$(bun scripts/build-cache/cli.ts name android-phone-release-device-debugkey "$ANDROID")"
             "android_tv=$(bun scripts/build-cache/cli.ts name android-tv-release-device-debugkey "$ANDROID_TV")"
             "ios_phone_release_sim=$(bun scripts/build-cache/cli.ts name ios-phone-release-simulator-unsigned "$IOS")"
-            "ios_tv_release_sim=$(bun scripts/build-cache/cli.ts name ios-tv-release-simulator-unsigned "$TV")"
-            "android_phone_universal=$(bun scripts/build-cache/cli.ts name android-phone-release-device-debugkey-universal "$ANDROID")"
-            "android_tv_universal=$(bun scripts/build-cache/cli.ts name android-tv-release-device-debugkey-universal "$ANDROID_TV")"
           )
           if [ "$CAN_SIGN" = "true" ]; then
             names+=("ios_phone=$(bun scripts/build-cache/cli.ts name ios-phone-release-device-signed "$IOS")")
@@ -295,53 +286,8 @@ jobs:
       retention-days: 7
       repack-name: 🍎 Repack iOS Phone (Simulator Release)
 
-  ios-tv-release-simulator-unsigned:
-    needs: fingerprint
-    if: ${{ always() && !cancelled() && needs.fingerprint.result == 'success' && needs.fingerprint.outputs.ios_tv_release_sim_source != '' }}
-    permissions:
-      contents: read
-      actions: write # the called jobs dispatch artifact-comment.yml to refresh the PR comment
-    uses: ./.github/workflows/_native-variant.yml
-    secrets: inherit
-    with:
-      variant: ios-tv-release-simulator-unsigned
-      artifact-name: ${{ needs.fingerprint.outputs.ios_tv_release_simulator_unsigned_name }}
-      source-run-id: ${{ needs.fingerprint.outputs.ios_tv_release_sim_source }}
-      retention-days: 7
-      repack-name: 🍎 Repack iOS TV (Simulator Release)
-
-  android-phone-release-device-debugkey-universal:
-    needs: fingerprint
-    if: ${{ always() && !cancelled() && needs.fingerprint.result == 'success' && needs.fingerprint.outputs.android_phone_universal_source != '' }}
-    permissions:
-      contents: read
-      actions: write # the called jobs dispatch artifact-comment.yml to refresh the PR comment
-    uses: ./.github/workflows/_native-variant.yml
-    secrets: inherit
-    with:
-      variant: android-phone-release-device-debugkey-universal
-      artifact-name: ${{ needs.fingerprint.outputs.android_phone_release_device_debugkey_universal_name }}
-      source-run-id: ${{ needs.fingerprint.outputs.android_phone_universal_source }}
-      retention-days: 7
-      repack-name: 🤖 Repack Android Phone (Universal Release APK)
-
-  android-tv-release-device-debugkey-universal:
-    needs: fingerprint
-    if: ${{ always() && !cancelled() && needs.fingerprint.result == 'success' && needs.fingerprint.outputs.android_tv_universal_source != '' }}
-    permissions:
-      contents: read
-      actions: write # the called jobs dispatch artifact-comment.yml to refresh the PR comment
-    uses: ./.github/workflows/_native-variant.yml
-    secrets: inherit
-    with:
-      variant: android-tv-release-device-debugkey-universal
-      artifact-name: ${{ needs.fingerprint.outputs.android_tv_release_device_debugkey_universal_name }}
-      source-run-id: ${{ needs.fingerprint.outputs.android_tv_universal_source }}
-      retention-days: 7
-      repack-name: 🤖 Repack Android TV (Universal Release APK)
-
   plan-native-builds:
-    needs: [fingerprint, ios-phone-release-device-signed, ios-phone-release-device-unsigned, ios-tv-release-device-unsigned, android-phone-release-device-debugkey, android-tv-release-device-debugkey, ios-phone-release-simulator-unsigned, ios-tv-release-simulator-unsigned, android-phone-release-device-debugkey-universal, android-tv-release-device-debugkey-universal]
+    needs: [fingerprint, ios-phone-release-device-signed, ios-phone-release-device-unsigned, ios-tv-release-device-unsigned, android-phone-release-device-debugkey, android-tv-release-device-debugkey, ios-phone-release-simulator-unsigned]
     if: ${{ always() && !cancelled() && needs.fingerprint.result != 'skipped' && !contains(github.event.head_commit.message, '[skip ci]') }}
     runs-on: ubuntu-26.04
     name: 🗺️ Plan full native builds
@@ -377,9 +323,6 @@ jobs:
           REPACK_ANDROID_PHONE_RELEASE_DEVICE_DEBUGKEY: ${{ needs.android-phone-release-device-debugkey.result }}
           REPACK_ANDROID_TV_RELEASE_DEVICE_DEBUGKEY: ${{ needs.android-tv-release-device-debugkey.result }}
           REPACK_IOS_PHONE_RELEASE_SIMULATOR_UNSIGNED: ${{ needs.ios-phone-release-simulator-unsigned.result }}
-          REPACK_IOS_TV_RELEASE_SIMULATOR_UNSIGNED: ${{ needs.ios-tv-release-simulator-unsigned.result }}
-          REPACK_ANDROID_PHONE_RELEASE_DEVICE_DEBUGKEY_UNIVERSAL: ${{ needs.android-phone-release-device-debugkey-universal.result }}
-          REPACK_ANDROID_TV_RELEASE_DEVICE_DEBUGKEY_UNIVERSAL: ${{ needs.android-tv-release-device-debugkey-universal.result }}
         run: bun scripts/build-cache/plan-ci.ts >> "$GITHUB_OUTPUT"
 
   build-android-phone:

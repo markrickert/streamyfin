@@ -69,11 +69,17 @@ test("a failed fingerprint builds only repack variants without trusting any supp
     repackResults: {},
   });
   for (const groupId of BUILD_GROUP_IDS) {
+    const groupVariants = repacks.filter(
+      (variant) => groupForVariant(variant) === groupId,
+    );
+    if (groupVariants.length === 0) {
+      // ios_tv_sim holds no repack variant, so the group stays empty.
+      expect(result[groupId]).toEqual({});
+      continue;
+    }
     expect(result[groupId]).toEqual({
       variants: Object.fromEntries(
-        repacks
-          .filter((variant) => groupForVariant(variant) === groupId)
-          .map((variant) => [variant.id, { name: "" }]),
+        groupVariants.map((variant) => [variant.id, { name: "" }]),
       ),
     });
   }

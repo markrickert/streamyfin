@@ -9,23 +9,27 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RunOptions, RunProcess } from "./process";
 import { repackVariant, SENTINEL_SENTRY_DSN } from "./repack";
-import { variantById } from "./variants";
+import { type Variant, variantById } from "./variants";
 
 const androidDebugVariant = variantById("android-phone-debug-device-debugkey")!;
 const iosDebugVariant = variantById("ios-phone-debug-simulator-unsigned")!;
 const iosSignedVariant = variantById("ios-phone-release-device-signed")!;
 const androidPhoneReleaseVariant = variantById(
-  "android-phone-release-device-debugkey-universal",
+  "android-phone-release-device-debugkey",
 )!;
 const androidTvReleaseVariant = variantById(
-  "android-tv-release-device-debugkey-universal",
+  "android-tv-release-device-debugkey",
 )!;
 const iosPhoneReleaseSimVariant = variantById(
   "ios-phone-release-simulator-unsigned",
 )!;
-const iosTvReleaseSimVariant = variantById(
-  "ios-tv-release-simulator-unsigned",
-)!;
+// The ios-tv simulator release variant was trimmed from the matrix; a
+// synthetic one keeps the .app repack codepath covered for form: "tv".
+const iosTvReleaseSimVariant: Variant = {
+  ...iosPhoneReleaseSimVariant,
+  id: "ios-tv-release-simulator-unsigned",
+  form: "tv",
+};
 
 const makeTempDir = () =>
   mkdtempSync(join(tmpdir(), "streamyfin-repack-test-"));

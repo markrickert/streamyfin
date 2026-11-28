@@ -132,13 +132,13 @@ describe("VARIANT_META", () => {
     expect(Object.keys(VARIANT_META).sort()).toEqual(
       VARIANTS.map((v) => v.id).sort(),
     );
-    expect(VARIANTS).toHaveLength(13);
+    expect(VARIANTS).toHaveLength(10);
   });
 
-  it("marks the 9 repack variants with repack jobs and the 4 dev clients without", () => {
+  it("marks the 6 repack variants with repack jobs and the 4 dev clients without", () => {
     const repack = VARIANTS.filter((v) => v.mode === "repack");
     const ensure = VARIANTS.filter((v) => v.mode === "ensure");
-    expect(repack).toHaveLength(9);
+    expect(repack).toHaveLength(6);
     expect(ensure).toHaveLength(4);
     for (const variant of repack) {
       expect(VARIANT_META[variant.id].repackJob).toBeTruthy();
@@ -541,6 +541,9 @@ describe("resolveVariantStates", () => {
   });
 
   it("keeps fulfilled variants ready when their grouped job fails", () => {
+    // No group holds three variants anymore, so the run carries two failed
+    // groups: one whose variants are both fulfilled (artifact / cache), one
+    // whose dev client is not.
     const repacked = artifact(
       "streamyfin-android-phone-release-device-debugkey-r1-fp-abc",
     );
@@ -570,8 +573,16 @@ describe("resolveVariantStates", () => {
               status: "completed",
               conclusion: "failure",
             },
+          ],
+        },
+        {
+          name: "🍎 Build iOS Phone (Simulator)",
+          status: "completed",
+          conclusion: "failure",
+          html_url: "https://example.com/job/4",
+          steps: [
             {
-              name: "🤖 Build Android Phone (Universal Release APK)",
+              name: "🍎 Build iOS Phone (Simulator Debug)",
               status: "completed",
               conclusion: "skipped",
             },
@@ -588,12 +599,9 @@ describe("resolveVariantStates", () => {
     const debugState = stateFor(states, "android-phone-debug-device-debugkey");
     expect(debugState.status).toBe("ready");
     expect(debugState.buildSource).toBe("cached");
-    const universal = stateFor(
-      states,
-      "android-phone-release-device-debugkey-universal",
-    );
-    expect(universal.status).toBe("failed");
-    expect(universal.jobUrl).toBe("https://example.com/job/3");
+    const unfulfilled = stateFor(states, "ios-phone-debug-simulator-unsigned");
+    expect(unfulfilled.status).toBe("failed");
+    expect(unfulfilled.jobUrl).toBe("https://example.com/job/4");
   });
 
   it("keeps signed iOS skipped on a fork when the unsigned build fails", () => {
@@ -770,7 +778,7 @@ describe("renderComment", () => {
       });
     });
     const body = renderComment(baseModel(states));
-    expect(body.match(/✅ Repack/g)?.length).toBe(9);
+    expect(body.match(/✅ Repack/g)?.length).toBe(6);
     expect(body.match(/✅ Cached/g)?.length).toBe(4);
     expect(body).toContain(
       "https://github.com/streamyfin/streamyfin/actions/runs/500/artifacts/",
@@ -830,12 +838,7 @@ describe("renderComment", () => {
     const prSection = body.split("### 📦 PR Builds")[1].split("### 🛠️")[0];
     expect(prSection).not.toContain("✅ Cached");
     expect(body.match(/✅ Cached/g)?.length).toBe(4);
-    for (const id of [
-      "ios-phone-release-simulator-unsigned",
-      "ios-tv-release-simulator-unsigned",
-      "android-phone-release-device-debugkey-universal",
-      "android-tv-release-device-debugkey-universal",
-    ]) {
+    for (const id of ["ios-phone-release-simulator-unsigned"]) {
       const meta = VARIANT_META[id];
       const row = prSection
         .split("\n")
@@ -852,18 +855,6 @@ describe("renderComment", () => {
         "ios-phone-release-simulator-unsigned",
         "🍎 Repack iOS Phone (Simulator Release)",
       ],
-      [
-        "ios-tv-release-simulator-unsigned",
-        "🍎 Repack iOS TV (Simulator Release)",
-      ],
-      [
-        "android-phone-release-device-debugkey-universal",
-        "🤖 Repack Android Phone (Universal Release APK)",
-      ],
-      [
-        "android-tv-release-device-debugkey-universal",
-        "🤖 Repack Android TV (Universal Release APK)",
-      ],
     ] as const) {
       const art = artifact(artifactName(variantById(id)!, "abc"));
       const states = resolveVariantStates({
@@ -879,12 +870,7 @@ describe("renderComment", () => {
 
   it("keeps the promoted release variants pending before their repack runs", () => {
     const states = resolveVariantStates({ ...RESOLVE_BASE, jobs: [] });
-    for (const id of [
-      "ios-phone-release-simulator-unsigned",
-      "ios-tv-release-simulator-unsigned",
-      "android-phone-release-device-debugkey-universal",
-      "android-tv-release-device-debugkey-universal",
-    ]) {
+    for (const id of ["ios-phone-release-simulator-unsigned"]) {
       expect(stateFor(states, id).status).toBe("pending");
     }
   });
@@ -892,7 +878,7 @@ describe("renderComment", () => {
   it("documents accurate ABIs and retention in the details block", () => {
     const body = renderComment(baseModel(VARIANTS.map((v) => makeState(v.id))));
     expect(body).toContain("`arm64-v8a` + `armeabi-v7a`");
-    expect(body).toContain("`x86_64` (universal, 4 ABIs)");
+    expect(body).toContain("`arm64-v8a` + `x86_64`");
     expect(body).toContain("expire after 7 days");
     expect(body).toContain("kept up to 90 days");
     expect(body).toContain("`arm64` (simulator slice only)");

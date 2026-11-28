@@ -992,7 +992,7 @@ describe("build-apps.yml", () => {
 
   test(".app variants build simulator bundles and upload a tar", () => {
     const appVariants = VARIANTS.filter((v) => v.kind === "app");
-    expect(appVariants.length).toBe(4);
+    expect(appVariants.length).toBe(3);
     for (const variant of appVariants) {
       expect(variant.target).toBe("simulator");
       expect(variantById(variant.id)?.kind).toBe("app");
@@ -1052,15 +1052,6 @@ describe("build-apps.yml", () => {
         true,
       );
     }
-    const universal = artifactName(
-      variantById("android-phone-release-device-debugkey-universal")!,
-      "abc123",
-    );
-    expect(
-      /^streamyfin-android-phone-release-device-debugkey-r\d+-fp-/.test(
-        universal,
-      ),
-    ).toBe(false);
   });
 
   test("VARIANT_META labels are always one of the four canonical platforms", () => {
