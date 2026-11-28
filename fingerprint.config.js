@@ -86,6 +86,11 @@ module.exports = {
       reasons: ["Native build options set by the CI workflow"],
     },
     {
+      type: "file",
+      filePath: "scripts/build-cache/variants.ts",
+      reasons: ["Native build options set by the CI workflow"],
+    },
+    {
       type: "dir",
       filePath: "plugins",
       reasons: ["Files config plugins copy in at prebuild"],

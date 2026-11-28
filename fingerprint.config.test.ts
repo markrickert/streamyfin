@@ -36,6 +36,7 @@ describe("fingerprint.config.js", () => {
       ".github/workflows/_native-build-group.yml",
       ".github/actions/build-native-variant/action.yml",
       "scripts/build-cache/build-native-variant.sh",
+      "scripts/build-cache/variants.ts",
     ]) {
       expect(hashed.has(file)).toBe(true);
     }
