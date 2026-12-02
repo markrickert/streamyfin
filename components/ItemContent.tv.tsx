@@ -61,6 +61,7 @@ import {
 } from "@/constants/TVDetailLayout";
 import { useScaledTVSizes } from "@/constants/TVSizes";
 import { useScaledTVTypography } from "@/constants/TVTypography";
+import { POSTER_ASPECT_RATIO } from "@/constants/Values";
 import useRouter from "@/hooks/useAppRouter";
 import useDefaultPlaySettings from "@/hooks/useDefaultPlaySettings";
 import { useImageColorsReturn } from "@/hooks/useImageColorsReturn";
@@ -601,8 +602,8 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
     // The cast cards, and whether the text line names the cast instead.
     const { cards: fullCast, castInText } = useTVCast(item);
 
-    // Series/Season image URLs for episodes, drawn as 10:15 poster cards.
-    const seriesPosterCardHeight = (sizes.posters.poster * 15) / 10;
+    // Series/Season image URLs for episodes, drawn as poster cards.
+    const seriesPosterCardHeight = sizes.posters.poster / POSTER_ASPECT_RATIO;
     const seriesImageUrl = useMemo(
       () =>
         item?.Type === "Episode"
