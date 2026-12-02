@@ -52,11 +52,14 @@ export const BACKDROP_IMAGE_QUALITY = 80;
 export const IMAGE_QUALITY = 90;
 
 /**
- * Decoded bytes the TV image memory cache holds on a 1920x1080 pixel screen:
- * one Home screen of cards (three rows of ten, 200x300 posters decoding to
- * 240 KB each, 300x450 at the largest text scale) with room to spare.
+ * Decoded bytes the TV image memory cache holds on a 1920x1080 pixel screen.
+ * One Home screen of cards at the default text scale (three rows of ten,
+ * 200x300 posters decoding to 240 KB each) is about 7 MB and fits. A larger
+ * text scale overflows it, and cards scrolled back into view are decoded
+ * again from the disk cache. It must not grow without a measured gain on a
+ * 2 GB Apple TV HD, the device this budget protects.
  */
-const TV_IMAGE_MEMORY_CACHE_1080P_BYTES = 16 * 1024 * 1024;
+const TV_IMAGE_MEMORY_CACHE_1080P_BYTES = 8 * 1024 * 1024;
 
 /**
  * Memory cache cap for TV, scaled by the screen's pixel count: card artwork
