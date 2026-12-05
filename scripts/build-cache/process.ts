@@ -15,6 +15,7 @@ interface ProcessResult {
 export interface RunOptions {
   cwd?: string;
   env: Record<string, string | undefined>;
+  timeout?: number;
 }
 
 export type RunProcess = (
@@ -37,6 +38,7 @@ export const defaultRun: RunProcess = (command, args, options) => {
     env: options.env as NodeJS.ProcessEnv,
     encoding: "utf8",
     maxBuffer: MAX_PROCESS_BUFFER_BYTES,
+    timeout: options.timeout,
   });
   const rawStderr = result.stderr ?? "";
   const errorMessage = result.error?.message;

@@ -127,7 +127,9 @@ const resolveToken = (
   if (envToken) return envToken;
 
   try {
-    const gh = run("gh", ["auth", "token"], { env });
+    const gh = run("gh", ["auth", "token", "--hostname", "github.com"], {
+      env,
+    });
     if (gh.status === 0 && gh.stdout.trim().length > 0) {
       return gh.stdout.trim();
     }
@@ -434,8 +436,13 @@ function cached(dir: string, variant: Variant, deps: FetchDeps) {
     return null;
   }
   try {
-    writeFileSync(join(dir, `.pid-${process.pid}`), "");
-    if (readdirSync(dir).some(liveRetirement) || identity(dir) !== original)
+    const lease = join(dir, `.pid-${process.pid}`);
+    writeFileSync(lease, "");
+    if (
+      readdirSync(dir).some(liveRetirement) ||
+      identity(dir) !== original ||
+      !existsSync(lease)
+    )
       return null;
     touchEntry(dir, (deps.now ?? Date.now)());
     return binary;

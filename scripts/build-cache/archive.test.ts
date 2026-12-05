@@ -76,22 +76,29 @@ it("preserves executable modes, long PAX names and confined relative links", asy
   expect(readlinkSync(join(path, "link"))).toBe(long);
   expect(() => validateTree(path, false)).toThrow(/symlink/);
 });
-it.each(["hardlink", "fifo", "device", "outside", "pax-path", "pax-link"])(
-  "rejects unsupported tar member %s",
-  async (kind) => {
-    // Python 3.11 provides tarfile for these fixtures and is required by CONTRIBUTING.md.
-    const make = `import sys,tarfile
+function extractTarFixture(kind: string) {
+  // Python 3.11 provides tarfile for these fixtures and is required by CONTRIBUTING.md.
+  const make = `import sys,tarfile
 kind=sys.argv[1]
 with tarfile.open(fileobj=sys.stdout.buffer,mode="w|",format=tarfile.PAX_FORMAT) as t:
+ if kind in ("pax-link","confined-link"): t.addfile(tarfile.TarInfo("Client.app/inside"))
  m=tarfile.TarInfo("Client.app/member")
- m.type={"hardlink":tarfile.LNKTYPE,"fifo":tarfile.FIFOTYPE,"device":tarfile.CHRTYPE,"outside":tarfile.SYMTYPE,"pax-link":tarfile.SYMTYPE}.get(kind,tarfile.REGTYPE)
+ m.type={"hardlink":tarfile.LNKTYPE,"fifo":tarfile.FIFOTYPE,"device":tarfile.CHRTYPE,"outside":tarfile.SYMTYPE,"pax-link":tarfile.SYMTYPE,"confined-link":tarfile.SYMTYPE}.get(kind,tarfile.REGTYPE)
  m.linkname="../other" if kind=="outside" else "inside"
  if kind=="pax-path": m.pax_headers={"path":"../other"}
  if kind=="pax-link": m.pax_headers={"linkpath":"../other"}
  t.addfile(m)`;
-    const tar = execFileSync("python3", ["-c", make, kind]);
-    await expect(
-      extract(new JSZip().file("client.tar", tar), "app"),
-    ).rejects.toThrow();
+  const tar = execFileSync("python3", ["-c", make, kind]);
+  return extract(new JSZip().file("client.tar", tar), "app");
+}
+it("extracts the confined link without a PAX linkpath override", async () => {
+  const app = await extractTarFixture("confined-link");
+  expect(readlinkSync(join(app, "member"))).toBe("inside");
+  expect(statSync(join(app, "member")).isFile()).toBe(true);
+});
+it.each(["hardlink", "fifo", "device", "outside", "pax-path", "pax-link"])(
+  "rejects unsupported tar member %s",
+  async (kind) => {
+    await expect(extractTarFixture(kind)).rejects.toThrow();
   },
 );

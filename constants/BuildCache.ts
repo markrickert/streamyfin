@@ -2,6 +2,8 @@ export const CACHE_ENTRY_MARKER = ".streamyfin-cache-entry";
 export const MAX_DOWNLOAD_BYTES = 1024 ** 3;
 export const MAX_EXPANDED_BYTES = 2 * MAX_DOWNLOAD_BYTES;
 export const DOWNLOAD_TIMEOUT_MS = 5 * 60 * 1000;
+// An unresponsive device must let cache lookup fall back to a local build.
+export const ADB_PROBE_TIMEOUT_MS = 5_000;
 export const MAX_ARCHIVE_MEMBERS = 100_000;
 export const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const DEFAULT_MAX_CACHE_GB = 10;

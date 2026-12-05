@@ -23,3 +23,17 @@ it("prefers an exact serial, resolves an AVD name and rejects ambiguous models",
     deviceAbis(undefined, {}, () => ({ status: 0, stdout: "", stderr: "" })),
   ).toThrow(/online/);
 });
+
+it("bounds only the getprop probe and rejects a timed-out ABI result", () => {
+  const probe: RunProcess = (cmd, args, options) => {
+    if (args.includes("getprop")) {
+      expect(options.timeout).toBe(5_000);
+      return { status: null, stdout: "x86_64", stderr: "ETIMEDOUT" };
+    }
+    expect(options.timeout).toBeUndefined();
+    return run(cmd, args, options);
+  };
+  expect(() => deviceAbis("Test_AVD", {}, probe)).toThrow(
+    "Unable to query Android device",
+  );
+});

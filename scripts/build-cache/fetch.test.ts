@@ -363,31 +363,38 @@ describe("binary lookup and publication", () => {
     writeFileSync(apk, abis);
     return apk;
   };
-  it("misses when the directory is replaced during the post-lease scan", async () => {
-    const entry = dirname(seedCi("x86_64"));
-    const lease = join(entry, `.pid-${process.pid}`);
-    const retired = join(dir, "retired");
-    const replacement = join(dir, "replacement");
-    fs.cpSync(entry, replacement, { recursive: true });
-    const read = fs.readdirSync;
-    const scan = jest
-      .spyOn(fs, "readdirSync")
-      .mockImplementation((path, opts) => {
-        if (path === entry && existsSync(lease) && existsSync(replacement)) {
-          fs.renameSync(entry, retired);
-          fs.renameSync(replacement, entry);
-        }
-        return read(path, opts);
-      });
-    try {
-      const result = await fetchVariant(apkVariant, hash, deps);
-      expect(existsSync(join(retired, `.pid-${process.pid}`))).toBe(true);
-      expect(existsSync(lease)).toBe(false);
-      expect(result.path).toBeNull();
-    } finally {
-      scan.mockRestore();
-    }
-  });
+  it.each(["distinct", "reused"])(
+    "misses when a replacement has a %s directory identity and lacks the reader lease",
+    async (identity) => {
+      const entry = dirname(seedCi("x86_64"));
+      const lease = join(entry, `.pid-${process.pid}`);
+      const retired = join(dir, "retired");
+      const replacement = join(dir, "replacement");
+      fs.cpSync(entry, replacement, { recursive: true });
+      const original = fs.lstatSync(entry);
+      const stat = jest.spyOn(fs, "lstatSync");
+      const read = fs.readdirSync;
+      const scan = jest
+        .spyOn(fs, "readdirSync")
+        .mockImplementation((path, opts) => {
+          if (path === entry && existsSync(lease) && existsSync(replacement)) {
+            fs.renameSync(entry, retired);
+            fs.renameSync(replacement, entry);
+            if (identity === "reused") stat.mockReturnValueOnce(original);
+          }
+          return read(path, opts);
+        });
+      try {
+        const result = await fetchVariant(apkVariant, hash, deps);
+        expect(existsSync(join(retired, `.pid-${process.pid}`))).toBe(true);
+        expect(existsSync(lease)).toBe(false);
+        expect(result.path).toBeNull();
+      } finally {
+        scan.mockRestore();
+        stat.mockRestore();
+      }
+    },
+  );
   it("ignores a legacy locally compiled APK even when its fingerprint and ABI match", async () => {
     const legacy = join(
       deps.cacheDir!,
@@ -397,6 +404,17 @@ describe("binary lookup and publication", () => {
     writeFileSync(join(legacy, ".streamyfin-cache-entry"), "");
     writeFileSync(join(legacy, "Streamyfin.apk"), "x86_64");
     expect((await fetchVariant(apkVariant, hash, deps)).path).toBeNull();
+  });
+  it("requests the github.com credential even when GH_HOST selects another host", async () => {
+    const env = { GH_HOST: "git.example.com" };
+    const run = jest.fn(() => ({ status: 1, stdout: "", stderr: "" }));
+    const result = await fetchVariant(apkVariant, hash, { ...deps, env, run });
+    expect(run).toHaveBeenCalledWith(
+      "gh",
+      ["auth", "token", "--hostname", "github.com"],
+      { env },
+    );
+    expect(result.path).toBeNull();
   });
   it("serves a compatible CI APK offline only for its repository and actual slices", async () => {
     const saved = seedCi("arm64-v8a x86_64");

@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { ADB_PROBE_TIMEOUT_MS } from "../../constants/BuildCache";
 import { childEnvironment, defaultRun, type RunProcess } from "./process";
 
 export const sdkRoots = (env: Record<string, string | undefined>) => {
@@ -35,8 +36,8 @@ export function deviceAbis(
       .find((p) => existsSync(p)) ?? "adb";
   const child = childEnvironment(env);
   delete child.ANDROID_SERIAL;
-  const query = (args: string[]) => {
-    const r = run(adb, args, { env: child });
+  const query = (args: string[], timeout?: number) => {
+    const r = run(adb, args, { env: child, timeout });
     if (r.status !== 0) throw new Error("Unable to query Android device");
     return r.stdout.trim();
   };
@@ -66,13 +67,10 @@ export function deviceAbis(
   return [
     ...new Set(
       candidates.map((d) => {
-        const primary = query([
-          "-s",
-          d.serial,
-          "shell",
-          "getprop",
-          "ro.product.cpu.abilist",
-        ]).split(",")[0];
+        const primary = query(
+          ["-s", d.serial, "shell", "getprop", "ro.product.cpu.abilist"],
+          ADB_PROBE_TIMEOUT_MS,
+        ).split(",")[0];
         if (!/^[\w-]+$/.test(primary))
           throw new Error("Unknown primary Android ABI");
         return primary;
