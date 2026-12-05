@@ -24,11 +24,15 @@ import {
 } from "../../constants/BuildCache";
 import type { BinaryKind } from "./variants";
 
-export const byteLimit = (limit: number) => {
+export const byteLimit = (
+  limit: number,
+  progress?: (bytes: number) => void,
+) => {
   let total = 0;
   return new Transform({
     transform(chunk, _encoding, cb) {
       total += chunk.length;
+      if (total <= limit) progress?.(total);
       cb(
         total > limit ? new Error("Artifact exceeds size limit") : null,
         chunk,

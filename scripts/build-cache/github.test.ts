@@ -124,6 +124,25 @@ describe("github API helpers", () => {
     expect(urls[1]).toContain("page=2");
   });
 
+  it("explains an anonymous 403 rate limit with the local reset time", async () => {
+    const reset = new Date(1800000000000).toLocaleString();
+    const http = async () =>
+      Response.json(
+        { message: "API rate limit exceeded" },
+        {
+          status: 403,
+          headers: {
+            "x-ratelimit-remaining": "0",
+            "x-ratelimit-reset": "1800000000",
+          },
+        },
+      );
+    await expect(
+      githubJson("https://api.github.com/repos/example/project", "", http),
+    ).rejects.toThrow(
+      `GitHub 403 /repos/example/project: API rate limit exceeded (token source: none, x-ratelimit-remaining: 0, x-ratelimit-reset: ${reset}). GitHub rate limit reached. Wait until ${reset} or authenticate. Run gh auth login or set GITHUB_TOKEN.`,
+    );
+  });
   it("throws with the status in the message on a non-2xx answer", async () => {
     const fetchFn: FetchLike = async () =>
       new Response("Not Found", { status: 404, statusText: "Not Found" });
@@ -131,11 +150,11 @@ describe("github API helpers", () => {
     await expect(
       listArtifacts("owner/repo", "test-artifact", "token", fetchFn),
     ).rejects.toThrow(
-      "GitHub answered 404 for https://api.github.com/repos/owner/repo/actions/artifacts?name=test-artifact&per_page=100&page=1",
+      "Repository or artifact not found. Check STREAMYFIN_BUILD_CACHE_REPO.",
     );
 
     await expect(
       githubJson("https://api.github.com/test", "token", fetchFn),
-    ).rejects.toThrow("GitHub answered 404 for https://api.github.com/test");
+    ).rejects.toThrow("GitHub 404 /test: Not Found");
   });
 });

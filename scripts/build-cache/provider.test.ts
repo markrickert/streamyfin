@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import os, { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
+import JSZip from "jszip";
 import { expo } from "../../app.json";
 import * as proc from "./process";
 import {
@@ -122,6 +123,135 @@ async function lookup(p: Parameters<typeof calculateFingerprintHash>[0]) {
   const fingerprintHash = await calculateFingerprintHash(p);
   return fingerprintHash ? resolveBuildCache({ ...p, fingerprintHash }) : null;
 }
+const output = () => jest.mocked(console.info).mock.calls.map(([line]) => line);
+const lookupLines = () => [
+  "[build cache] variant android-phone-debug-device-debugkey (target Android device, mode debug, form phone)",
+  "[build cache] calculating fingerprint",
+  expect.stringMatching(/^\[build cache\] fingerprint aaaaaaaaaaaa in \d+ ms$/),
+  "[build cache] checking device ABI",
+  "[build cache] required ABI: x86_64",
+  `[build cache] checking disk cache ${join(root, "cache")}`,
+];
+it("reports a disk hit through the final Expo decision", async () => {
+  const apk = seedCiProduct("android-phone-debug-device-debugkey");
+  expect(await lookup(props())).toBe(apk);
+  expect(output()).toEqual([
+    ...lookupLines(),
+    "[build cache] inspection passed (ABI x86_64)",
+    "[build cache] disk cache hit",
+    "[build cache] pruning disk cache",
+    "[build cache] pruned 0 entries (0 B freed, 0 skipped)",
+    "[build cache] debug bundle: loads from Metro",
+    `[build cache] using cached build ${apk}`,
+  ]);
+});
+
+it("reports a GitHub hit from candidate selection through download and extraction", async () => {
+  const zip = await new JSZip()
+    .file("app.apk", "base")
+    .generateAsync({ type: "uint8array" });
+  const name = `streamyfin-cache-android-phone-debug-device-debugkey-r1-fp-${hash}`;
+  const candidate = {
+    id: 7,
+    name,
+    created_at: "2026-11-20",
+    expired: false,
+    size_in_bytes: zip.length,
+    workflow_run: {
+      id: 42,
+      repository_id: 1,
+      head_repository_id: 1,
+      head_branch: "feat/build",
+    },
+  };
+  process.env.GITHUB_TOKEN = "sample-credential";
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(zip.slice(0, 20));
+      controller.enqueue(zip.slice(20, 21));
+      controller.enqueue(zip.slice(21));
+      controller.close();
+    },
+  });
+  jest
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json({ id: 1 }))
+    .mockResolvedValueOnce(
+      Response.json({
+        total_count: 4,
+        artifacts: [
+          { ...candidate, id: 8, expired: true },
+          {
+            ...candidate,
+            id: 9,
+            workflow_run: { ...candidate.workflow_run, head_repository_id: 2 },
+          },
+          { ...candidate, id: 10, created_at: "2026-11-01" },
+          candidate,
+        ],
+      }),
+    )
+    .mockResolvedValueOnce(new Response(body));
+  const apk = await lookup(props());
+  expect(apk).toEqual(expect.stringContaining("Streamyfin.apk"));
+  expect(output()).toEqual([
+    ...lookupLines(),
+    "[build cache] disk cache miss",
+    "[build cache] checking GitHub streamyfin/streamyfin (token source: GITHUB_TOKEN env)",
+    "[build cache] searching GitHub for matching artifacts",
+    "[build cache] rejected artifact 8: expired",
+    "[build cache] rejected artifact 9: wrong repository",
+    "[build cache] rejected artifact 10: older than artifact 7",
+    `[build cache] picked ${name} (run 42, created 2026-11-20, ${zip.length} B)`,
+    "[build cache] downloading artifact 7",
+    `[build cache] downloaded 20 B of ${zip.length} B (${Math.floor(2000 / zip.length)}%)`,
+    expect.stringMatching(
+      /^\[build cache\] downloaded (\d+ B) of \1 \(100%\) in \d+ ms \(\d+ (?:B|KB)\/s\)$/,
+    ),
+    "[build cache] extracting APK",
+    "[build cache] extracted Streamyfin.apk, inspecting product",
+    "[build cache] inspection passed (ABI x86_64)",
+    "[build cache] pruning disk cache",
+    "[build cache] pruned 0 entries (0 B freed, 0 skipped)",
+    "[build cache] debug bundle: loads from Metro",
+    `[build cache] using cached build ${apk}`,
+  ]);
+});
+
+it("explains a 403 with a token that cannot read the repository", async () => {
+  const secret = "sample-credential";
+  process.env.GITHUB_TOKEN = secret;
+  const reset = new Date(1800000000000).toLocaleString();
+  jest.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    Response.json(
+      { message: `Resource not accessible: ${secret}` },
+      {
+        status: 403,
+        headers: {
+          "x-ratelimit-remaining": "37",
+          "x-ratelimit-reset": "1800000000",
+        },
+      },
+    ),
+  );
+  expect(await lookup(props())).toBeNull();
+  expect(output().slice(-3)).toEqual([
+    "[build cache] GitHub 403 /repos/streamyfin/streamyfin: Resource not accessible: [redacted]",
+    `[build cache] token source: GITHUB_TOKEN env, x-ratelimit-remaining: 37, x-ratelimit-reset: ${reset}`,
+    "[build cache] building locally: Token cannot read streamyfin/streamyfin. Check fine-grained token repository access or SSO.",
+  ]);
+  expect(output().join("\n")).not.toContain(secret);
+});
+
+it("explains a missing credential before sending any request", async () => {
+  const http = jest.spyOn(globalThis, "fetch");
+  expect(await lookup(props())).toBeNull();
+  expect(http).not.toHaveBeenCalled();
+  expect(output().at(-1)).toBe(
+    "[build cache] building locally: No GitHub token (token source: none). Run gh auth login or set GITHUB_TOKEN.",
+  );
+});
+
 it.each(["ios", "android"] as const)(
   "never publishes a local %s build after a cache miss",
   async (platform) => {
@@ -242,6 +372,14 @@ it.each(["absolute", "relative"])(
     bundle = "first edit";
     const base = seedCiProduct("android-phone-release-device-debugkey", cache);
     const first = await lookup(props({ variant: "release" }));
+    expect(output().slice(-4)).toEqual([
+      "[build cache] repacking Release with the working-tree bundle",
+      "[build cache] repacked product verified (embedded bundle, ABI x86_64)",
+      expect.stringMatching(
+        /^\[build cache\] Release repack finished in \d+ ms$/,
+      ),
+      `[build cache] using cached build ${first}`,
+    ]);
     expect(first?.startsWith(`${cache}${sep}`)).toBe(true);
     expect(existsSync(join(root, "cache"))).toBe(false);
     expect(readFileSync(first!, "utf8")).toBe("first edit");
@@ -252,6 +390,10 @@ it.each(["absolute", "relative"])(
     expect(readFileSync(base, "utf8")).toBe("base");
     signingDigest = "0".repeat(64);
     expect(await lookup(props({ variant: "release" }))).toBeNull();
+    expect(output().at(-2)).toMatch(/Release repack failed after \d+ ms/);
+    expect(output().at(-1)).toContain(
+      "building locally: Repacked APK signer mismatch",
+    );
     expect(existsSync(repackOutput)).toBe(false);
     expect(existsSync(`${repackOutput}.repack.log`)).toBe(true);
     expect(readdirSync(dirname(dirname(second!))).sort()).toEqual([

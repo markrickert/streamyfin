@@ -16,3 +16,33 @@ CI publishes arm64 simulator builds and universal Android Debug APKs for 90 days
 Run `bun run prebuild` for phone or `bun run prebuild:tv` for TV when switching forms. Prebuild regenerates the native directories. Preserve intentional edits to generated files before running it. Set `STREAMYFIN_BUILD_CACHE=0` while testing manual native changes. Regenerate the matching project before re-enabling the cache. A same-form generated project can be stale even when the tracked inputs match. Fake Cast builds bypass cache lookup. Changes to effective native config, including Sentry upload configuration or the iOS build number, can require a local build.
 
 A miss prints a reason and Expo proceeds with the local build. Only downloads from CI populate the disk cache. A successful local build leaves the next run cold until a matching CI artifact is available. Android Release repacks use the standard React Native debug signing key. If Android reports a signing conflict, preserve the installed app and its data. Build with its original signing key and disable the cache, or run the cached build on a separate device or emulator.
+
+## Reading the output
+
+Follow the `[build cache]` lines in the Expo terminal. The 12-character fingerprint identifies the native inputs. A disk hit skips GitHub. On a remote hit, compare the selected run, creation date and size with the artifact in Actions. Download progress shows the size received and the percentage; the final rate is the average over the transfer.
+
+A Release hit ends like this (example paths shortened):
+
+```text
+[build cache] inspection passed (ABI arm64-v8a)
+[build cache] repacking Release with the working-tree bundle
+[build cache] repacked product verified (embedded bundle, ABI arm64-v8a)
+[build cache] Release repack finished in 8.4 s
+[build cache] using cached build /cache/repack-…/out/Streamyfin.apk
+```
+
+A cold cache without a credential ends like this:
+
+```text
+[build cache] disk cache miss
+[build cache] skipping GitHub example/project (token source: none)
+[build cache] building locally: No GitHub token (token source: none). Run gh auth login or set GITHUB_TOKEN.
+```
+
+| Diagnostic | Next step |
+| --- | --- |
+| 401 | Refresh the invalid or expired credential named under `token source`. |
+| 403 or 429 with a rate limit | Wait until the reset time shown in your local time zone, or authenticate with an available quota. |
+| 403 with a token and repository access denied | Check fine-grained token repository access, Actions read permission and organization SSO. |
+| 404 | Check the owner and repository in `STREAMYFIN_BUILD_CACHE_REPO` and that the artifact still exists. |
+| Expired artifact, wrong repository or no match | Run CI in the configured repository for the same variant and fingerprint. Local lookup accepts any same-repository branch up to expiry. The trusted branch/PR filter and early rebuild window apply to CI. |

@@ -6,6 +6,7 @@ import {
   TRUSTED_BRANCH,
 } from "../ci/find-native-build";
 export interface Artifact extends ReleaseArtifact {
+  size_in_bytes?: number;
   expires_at?: string;
   archive_download_url?: string;
 }
@@ -39,14 +40,29 @@ export const pickSource = (
   artifacts: Artifact[],
   ctx: RunContext,
   policy: PickPolicy = "ci",
+  rejected?: (artifact: Artifact, reason: string) => void,
 ): Artifact | undefined => {
-  const usable = artifacts.filter(
-    (a) => a.expired === false && isSameRepo(a, ctx),
-  );
+  const usable = artifacts.filter((artifact) => {
+    if (artifact.expired === false && isSameRepo(artifact, ctx)) return true;
+    rejected?.(
+      artifact,
+      artifact.expired === false
+        ? "wrong repository"
+        : artifact.expired
+          ? "expired"
+          : "missing expiry status",
+    );
+    return false;
+  });
   if (policy !== "local" && ctx.pullRequest) return pickRelease(usable, ctx);
 
   usable.sort((a, b) => b.created_at.localeCompare(a.created_at));
   if (policy === "local") {
+    if (rejected) {
+      for (const other of usable.slice(1)) {
+        rejected(other, `older than artifact ${usable[0].id}`);
+      }
+    }
     return usable[0];
   }
   return usable.find(

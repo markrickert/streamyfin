@@ -529,6 +529,49 @@ describe("binary lookup and publication", () => {
     writeFileSync(one.path!, "");
     expect((await fetchVariant(apkVariant, hash, deps)).path).toBeNull();
   });
+  it("explains a download denied to the gh credential without exposing it", async () => {
+    const secret = "sample-cli-credential";
+    const lines: string[] = [];
+    const http = jest
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({
+          total_count: 1,
+          artifacts: [
+            {
+              id: 7,
+              name: artifactName(apkVariant, hash),
+              expired: false,
+              created_at: "2026-11-20",
+              workflow_run: { id: 42, repository_id: 1, head_repository_id: 1 },
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        Response.json(
+          { message: `Bad credentials: ${secret}` },
+          { status: 401 },
+        ),
+      );
+    const result = await fetchVariant(apkVariant, hash, {
+      ...deps,
+      repositoryId: 1,
+      fetch: http,
+      run: () => ({ status: 0, stdout: secret, stderr: "" }),
+      log: (line) => lines.push(line),
+    });
+    expect(result.reason).toBe(
+      "Token invalid or expired. Refresh the credential.",
+    );
+    expect(lines).toContain(
+      "[build cache] checking GitHub streamyfin/streamyfin (token source: gh auth token)",
+    );
+    expect(lines).toContain(
+      "[build cache] GitHub 401 /repos/streamyfin/streamyfin/actions/artifacts/7/zip: Bad credentials: [redacted]",
+    );
+    expect(lines.join("\n")).not.toContain(secret);
+  });
   it("redacts auth and signed queries from errors and debug stacks", async () => {
     let log = "";
     const r = await fetchVariant(apkVariant, hash, {
