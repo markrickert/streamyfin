@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { runInNewContext } from "node:vm";
 import ignore from "ignore";
+import { artifactName, VARIANTS } from "./scripts/build-cache/variants";
 
 // The CI workflows name modules, paths and commands by hand, and nothing fails
 // when one of those lists falls behind the tree: the workflow stays green while
@@ -891,6 +892,130 @@ describe("local build-cache producers", () => {
       }
     },
   );
+  it("shows the successful build or repack job, platform fingerprints and development downloads from their owning runs", async () => {
+    const hashes = {
+      "ios-phone": "a".repeat(40),
+      "ios-tv": "b".repeat(40),
+      "android-phone": "c".repeat(40),
+      "android-tv": "d".repeat(40),
+    };
+    const allArtifacts = [
+      `android-phone-apk-fp-${hashes["android-phone"]}`,
+      `android-tv-apk-fp-${hashes["android-tv"]}`,
+      "ios-phone-ipa-03-12-2026_12-00-00",
+      `ios-phone-unsigned-ipa-fp-${hashes["ios-phone"]}`,
+      `ios-tv-unsigned-ipa-fp-${hashes["ios-tv"]}`,
+    ].map((suffix, id) => ({
+      name: `streamyfin-${suffix}`,
+      id,
+      workflow_run: { id: 20 },
+      size_in_bytes: 2097152,
+    }));
+    const script = runOf(
+      readWorkflow("artifact-comment.yml"),
+      "🔍 Get PR and Artifacts",
+      "script",
+    );
+    const jobs = [
+      ["🤖 Build Android APK (Phone)", "skipped"],
+      ["🤖 Repack Android APK (Phone)", "success"],
+      ["🤖 Repack Android APK (TV)", "skipped"],
+      ["🤖 Build Android APK (TV)", "success"],
+    ].map(([name, conclusion]) => ({ name, conclusion, status: "completed" }));
+    const listArtifactsForRepo = jest.fn();
+    const paginate = jest.fn(async (_endpoint, { name }) => {
+      const artifact = {
+        name,
+        id: 42,
+        workflow_run: { id: 10 },
+        size_in_bytes: 1048576,
+      };
+      return [
+        { ...artifact, expired: true, id: 99 },
+        ...(name.includes("ios-tv-release") ? [] : [artifact]),
+      ];
+    });
+    const createComment = jest.fn();
+    await runInNewContext(`(async () => {\n${script}\n})()`, {
+      context: {
+        eventName: "pull_request",
+        payload: { pull_request: { number: 1, head: { sha: "abc1234" } } },
+        repo: { owner: "org", repo: "app" },
+      },
+      github: {
+        paginate,
+        rest: {
+          actions: {
+            listArtifactsForRepo,
+            listWorkflowRunsForRepo: () => ({
+              data: {
+                workflow_runs: [
+                  {
+                    id: 20,
+                    name: "Build Apps",
+                    status: "in_progress",
+                    html_url: "https://github.com/org/app/actions/runs/20",
+                  },
+                ],
+              },
+            }),
+            listJobsForWorkflowRun: () => ({ data: { jobs } }),
+            listWorkflowRunArtifacts: () => ({
+              data: { artifacts: allArtifacts },
+            }),
+            listWorkflowRuns: () => ({ data: { workflow_runs: [] } }),
+          },
+          issues: { listComments: () => ({ data: [] }), createComment },
+        },
+      },
+    });
+    const body: string = createComment.mock.calls[0][0].body;
+    expect(body).toContain(
+      "| Platform | Device | Status | Build | Fingerprint | Download |",
+    );
+    expect(body).toContain(
+      "| 🤖 Android Phone | 📱 | ✅ | ♻️ Repack | `cccccccccccc` |",
+    );
+    expect(body).toContain(
+      "| 🤖 Android TV | 📺 | ✅ | 🏗️ Full build | `dddddddddddd` |",
+    );
+    expect(body).toContain(
+      '| 🍎 iOS | 📱 | [🔄](https://github.com/org/app/actions/runs/20 "Building...") | — | — |',
+    );
+    expect(body).toContain(
+      '| 🍎 iOS Unsigned | 📱 | [🔄](https://github.com/org/app/actions/runs/20 "Building...") | — | `aaaaaaaaaaaa` |',
+    );
+    expect(body).toContain(
+      "🏗️ Full build compiles the native app. ♻️ Repack reuses an earlier native build.",
+    );
+    expect(body).toContain(
+      "<details>\n<summary>Development builds (simulator and Debug)</summary>",
+    );
+    const cacheVariants = VARIANTS.filter(
+      (v) => v.os === "ios" || v.config === "debug",
+    );
+    expect(paginate).toHaveBeenCalledTimes(cacheVariants.length);
+    for (const variant of cacheVariants) {
+      const hash = hashes[`${variant.os}-${variant.form}`];
+      expect(paginate).toHaveBeenCalledWith(
+        listArtifactsForRepo,
+        expect.objectContaining({
+          owner: "org",
+          repo: "app",
+          name: artifactName(variant, hash),
+        }),
+      );
+    }
+    expect(body).toContain(
+      "| iOS Phone | Debug | iOS simulator app | `aaaaaaaaaaaa` | [📥 Download app](https://github.com/org/app/actions/runs/10/artifacts/42) (1.0 MB) |",
+    );
+    expect(body).toContain(
+      "| tvOS | Release | iOS simulator app | `bbbbbbbbbbbb` | not available |",
+    );
+    expect(body).toContain(
+      "| Android TV | Debug | Android Debug APK | `dddddddddddd` |",
+    );
+  });
   it("lists universal Release downloads and excludes cache artifacts from all five sideload links", () => {
     const comment = readWorkflow("artifact-comment.yml");
     const patterns = [...comment.matchAll(/artifactPattern: \/(.+?)\/i/g)].map(
