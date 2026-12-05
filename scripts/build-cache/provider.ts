@@ -89,6 +89,8 @@ function gradleProperty(
     env.JAVA_TOOL_OPTIONS,
     env._JAVA_OPTIONS,
   ].join(" ");
+  // Boolean flags accept bare or quoted values. Whitespace inside the quotes
+  // is outside the input format these flags use.
   for (const match of jvmOptions.matchAll(/-D([^=\s]+)=["']?([^\s"']+)/g)) {
     if (match[1] === systemKey) value = match[2];
   }

@@ -892,7 +892,7 @@ describe("local build-cache producers", () => {
       }
     },
   );
-  it("shows the successful build or repack job, platform fingerprints and development downloads from their owning runs", async () => {
+  it("publishes all five Release rows and later development downloads when one lookup fails", async () => {
     const hashes = {
       "ios-phone": "a".repeat(40),
       "ios-tv": "b".repeat(40),
@@ -923,7 +923,11 @@ describe("local build-cache producers", () => {
       ["🤖 Build Android APK (TV)", "success"],
     ].map(([name, conclusion]) => ({ name, conclusion, status: "completed" }));
     const listArtifactsForRepo = jest.fn();
+    const failedName = `streamyfin-cache-android-phone-debug-device-debugkey-r1-fp-${hashes["android-phone"]}`;
     const paginate = jest.fn(async (_endpoint, { name }) => {
+      if (name === failedName) {
+        throw Object.assign(new Error("Service unavailable"), { status: 503 });
+      }
       const artifact = {
         name,
         id: 42,
@@ -936,7 +940,9 @@ describe("local build-cache producers", () => {
       ];
     });
     const createComment = jest.fn();
+    const warning = jest.fn();
     await runInNewContext(`(async () => {\n${script}\n})()`, {
+      core: { warning },
       context: {
         eventName: "pull_request",
         payload: { pull_request: { number: 1, head: { sha: "abc1234" } } },
@@ -970,6 +976,8 @@ describe("local build-cache producers", () => {
       },
     });
     const body: string = createComment.mock.calls[0][0].body;
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining(failedName));
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining("503"));
     expect(body).toContain(
       "| Platform | Device | Status | Build | Fingerprint | Download |",
     );
@@ -985,6 +993,7 @@ describe("local build-cache producers", () => {
     expect(body).toContain(
       '| 🍎 iOS Unsigned | 📱 | [🔄](https://github.com/org/app/actions/runs/20 "Building...") | — | `aaaaaaaaaaaa` |',
     );
+    expect(body).toContain("| 🍎 tvOS Unsigned | 📺 |");
     expect(body).toContain(
       "🏗️ Full build compiles the native app. ♻️ Repack reuses an earlier native build.",
     );
@@ -1013,7 +1022,10 @@ describe("local build-cache producers", () => {
       "| tvOS | Release | iOS simulator app | `bbbbbbbbbbbb` | not available |",
     );
     expect(body).toContain(
-      "| Android TV | Debug | Android Debug APK | `dddddddddddd` |",
+      "| Android Phone | Debug | Android Debug APK | `cccccccccccc` | not available |",
+    );
+    expect(body).toContain(
+      "| Android TV | Debug | Android Debug APK | `dddddddddddd` | [📥 Download APK](https://github.com/org/app/actions/runs/10/artifacts/42) (1.0 MB) |",
     );
   });
   it("lists universal Release downloads and excludes cache artifacts from all five sideload links", () => {

@@ -36,8 +36,9 @@ export function deviceAbis(
       .find((p) => existsSync(p)) ?? "adb";
   const child = childEnvironment(env);
   delete child.ANDROID_SERIAL;
-  const query = (args: string[], timeout?: number) => {
-    const r = run(adb, args, { env: child, timeout });
+  // A stalled ADB probe must let the provider fall back to a local build.
+  const query = (args: string[]) => {
+    const r = run(adb, args, { env: child, timeout: ADB_PROBE_TIMEOUT_MS });
     if (r.status !== 0) throw new Error("Unable to query Android device");
     return r.stdout.trim();
   };
@@ -67,10 +68,13 @@ export function deviceAbis(
   return [
     ...new Set(
       candidates.map((d) => {
-        const primary = query(
-          ["-s", d.serial, "shell", "getprop", "ro.product.cpu.abilist"],
-          ADB_PROBE_TIMEOUT_MS,
-        ).split(",")[0];
+        const primary = query([
+          "-s",
+          d.serial,
+          "shell",
+          "getprop",
+          "ro.product.cpu.abilist",
+        ]).split(",")[0];
         if (!/^[\w-]+$/.test(primary))
           throw new Error("Unknown primary Android ABI");
         return primary;

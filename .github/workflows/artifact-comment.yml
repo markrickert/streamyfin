@@ -523,6 +523,8 @@ jobs:
             commentBody += `| Target | Mode | Kind | Fingerprint | Download |\n|---|---|---|---|---|\n`;
 
             // Cache jobs skip uploads when the same name exists in an earlier run.
+            // Development rows use the sideload artifact's fingerprint. Without a sideload
+            // artifact there is no verified fingerprint to look up.
             const cacheTargets = [
               ['iOS Phone', 'ios-phone', fingerprints.iOS ?? fingerprints['iOS Unsigned']],
               ['tvOS', 'ios-tv', fingerprints['tvOS Unsigned']],
@@ -539,6 +541,9 @@ jobs:
                   const name = `streamyfin-cache-${variant}-r1-fp-${hash}`;
                   const artifacts = await github.paginate(github.rest.actions.listArtifactsForRepo, {
                     ...context.repo, name, per_page: 100
+                  }).catch(error => {
+                    core.warning(`Artifact lookup failed for ${name} (status: ${error.status ?? 'unknown'})`);
+                    return [];
                   });
                   const artifact = artifacts.find(item => item.name === name && !item.expired);
                   if (artifact) download = artifactDownload(artifact, simulator ? 'app' : 'APK');

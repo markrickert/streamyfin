@@ -12,7 +12,10 @@ import fs, {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { MAX_DOWNLOAD_BYTES } from "../../constants/BuildCache";
+import {
+  CACHE_ENTRY_MARKER,
+  MAX_DOWNLOAD_BYTES,
+} from "../../constants/BuildCache";
 import {
   type FetchDeps,
   type FetchLike,
@@ -87,11 +90,15 @@ describe("prune", () => {
       writeFileSync(join(dir, "app.apk"), Buffer.alloc(bytes, 1));
       const ts = (nowMs - ageMs) / 1000;
       utimesSync(dir, ts, ts);
+      utimesSync(join(dir, CACHE_ENTRY_MARKER), ts, ts);
     };
 
     createEntry("expired-entry", 100, 8 * dayMs);
     createEntry("older-lru", 600, 3 * dayMs);
     createEntry("newer-lru", 600, 1 * dayMs);
+
+    const recentScan = nowMs / 1000;
+    utimesSync(join(cacheDir, "older-lru"), recentScan, recentScan);
 
     // Budget = 1000 bytes (approx 1e-6 GB) so older-lru must be evicted after expired-entry.
     const maxGb = String(1000 / (1024 * 1024 * 1024));
@@ -106,6 +113,23 @@ describe("prune", () => {
     expect(result.freedBytes).toBe(700);
   });
 
+  it("expires an unused entry on day eight despite a prune scan on day six", () => {
+    const dir = join(cacheDir, "unused");
+    const marker = join(dir, CACHE_ENTRY_MARKER);
+    const published = 1_700_000_000;
+    const day = 24 * 60 * 60;
+    mkdirSync(dir);
+    writeFileSync(marker, "");
+    utimesSync(marker, published, published);
+    utimesSync(dir, published, published);
+
+    const pruneOnDay = (days: number) =>
+      prune({ cacheDir, env: {}, now: () => (published + days * day) * 1000 });
+    expect(pruneOnDay(6).removed).toEqual([]);
+    utimesSync(dir, published + 6 * day, published);
+    expect(pruneOnDay(8).removed).toEqual(["unused"]);
+  });
+
   it("keeps entries just under 7 days and removes entries just over 7 days", () => {
     const nowMs = 1_700_000_000_000;
     const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
@@ -117,6 +141,7 @@ describe("prune", () => {
       writeFileSync(join(dir, "app.apk"), Buffer.alloc(100, 1));
       const ts = (nowMs - ageMs) / 1000;
       utimesSync(dir, ts, ts);
+      utimesSync(join(dir, CACHE_ENTRY_MARKER), ts, ts);
     };
 
     createEntry("just-under", sevenDaysMs - 1000);
@@ -243,6 +268,7 @@ describe("prune", () => {
     writeFileSync(join(entry, ".streamyfin-cache-entry"), "");
     writeFileSync(join(entry, "app.apk"), "binary");
     utimesSync(entry, 1, 1);
+    utimesSync(join(entry, CACHE_ENTRY_MARKER), 1, 1);
     const write = fs.writeFileSync;
     const spy = jest
       .spyOn(fs, "writeFileSync")
@@ -273,6 +299,7 @@ describe("prune", () => {
       truncateSync(filePath, sixGb);
       const ts = (nowMs - ageMs) / 1000;
       utimesSync(dir, ts, ts);
+      utimesSync(join(dir, CACHE_ENTRY_MARKER), ts, ts);
     };
 
     createSparseEntry("older-6gb", 20_000);
@@ -302,6 +329,7 @@ describe("prune", () => {
         writeFileSync(join(dir, "app.apk"), Buffer.alloc(bytes, 1));
         const ts = (nowMs - ageMs) / 1000;
         utimesSync(dir, ts, ts);
+        utimesSync(join(dir, CACHE_ENTRY_MARKER), ts, ts);
         return dir;
       };
 
@@ -415,6 +443,19 @@ describe("binary lookup and publication", () => {
       { env },
     );
     expect(result.path).toBeNull();
+  });
+  it("refreshes the last-used marker on a compatible disk hit", async () => {
+    const apk = seedCi("x86_64");
+    const marker = join(dirname(apk), CACHE_ENTRY_MARKER);
+    utimesSync(marker, 1, 1);
+    const hitTime = 1_700_000_000_000;
+
+    const result = await fetchVariant(apkVariant, hash, {
+      ...deps,
+      now: () => hitTime,
+    });
+    expect(result.path).toBe(apk);
+    expect(fs.statSync(marker).mtimeMs).toBe(hitTime);
   });
   it("serves a compatible CI APK offline only for its repository and actual slices", async () => {
     const saved = seedCi("arm64-v8a x86_64");

@@ -9,6 +9,7 @@ import {
   type Dirent,
   existsSync,
   lstatSync,
+  lutimesSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -17,7 +18,6 @@ import {
   rmSync,
   type Stats,
   statSync,
-  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { homedir as osHomedir, platform as osPlatform } from "node:os";
@@ -142,9 +142,9 @@ const resolveToken = (
 const touchEntry = (entryDir: string, nowMs: number) => {
   try {
     const seconds = nowMs / 1000;
-    utimesSync(entryDir, seconds, seconds);
+    lutimesSync(join(entryDir, CACHE_ENTRY_MARKER), seconds, seconds);
   } catch {
-    // Best-effort: updating atime/mtime must not turn a cache hit into a miss.
+    // A valid hit remains usable when its last-used timestamp cannot be saved.
   }
 };
 
@@ -264,7 +264,7 @@ export const prune = (deps: Partial<FetchDeps> = {}): PruneResult => {
     name: string;
     path: string;
     identity: string;
-    atimeMs: number;
+    lastUsedMs: number;
     size: number;
   }> = [];
 
@@ -274,10 +274,12 @@ export const prune = (deps: Partial<FetchDeps> = {}): PruneResult => {
     const entryPath = join(cacheDir, entryName);
 
     let stat: Stats;
+    let lastUsedMs: number;
     let size = 0;
     try {
       stat = statSync(entryPath);
-      if (!existsSync(join(entryPath, CACHE_ENTRY_MARKER))) continue;
+      const marker = join(entryPath, CACHE_ENTRY_MARKER);
+      if (!existsSync(marker)) continue;
       if (/^repack-[a-f0-9-]{36}$/.test(entryName)) {
         const pid = Number(readFileSync(join(entryPath, "owner.pid"), "utf8"));
         if (Number.isSafeInteger(pid) && pid > 0 && !ownerAlive(pid))
@@ -307,6 +309,8 @@ export const prune = (deps: Partial<FetchDeps> = {}): PruneResult => {
         }
         continue;
       }
+      // Directory scans can advance atime. Only a cache hit should renew an entry.
+      lastUsedMs = lstatSync(marker).mtimeMs;
       size = directorySize(entryPath);
     } catch (error) {
       const code = errorCode(error);
@@ -319,7 +323,7 @@ export const prune = (deps: Partial<FetchDeps> = {}): PruneResult => {
       name: entryName,
       path: entryPath,
       identity: `${stat.dev}:${stat.ino}`,
-      atimeMs: stat.atimeMs,
+      lastUsedMs,
       size,
     });
   }
@@ -327,7 +331,7 @@ export const prune = (deps: Partial<FetchDeps> = {}): PruneResult => {
   const live: typeof entries = [];
 
   for (const entry of entries) {
-    if (nowMs - entry.atimeMs > CACHE_TTL_MS) {
+    if (nowMs - entry.lastUsedMs > CACHE_TTL_MS) {
       const outcome = removePruneEntry(
         entry.path,
         entry.name,
@@ -345,7 +349,7 @@ export const prune = (deps: Partial<FetchDeps> = {}): PruneResult => {
     }
   }
 
-  live.sort((a, b) => a.atimeMs - b.atimeMs);
+  live.sort((a, b) => a.lastUsedMs - b.lastUsedMs);
   let remainingBytes =
     unremovableBytes + live.reduce((sum, entry) => sum + entry.size, 0);
 

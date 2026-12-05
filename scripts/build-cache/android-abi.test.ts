@@ -1,3 +1,4 @@
+import { ADB_PROBE_TIMEOUT_MS } from "../../constants/BuildCache";
 import { deviceAbis } from "./android-abi";
 import type { RunProcess } from "./process";
 
@@ -24,16 +25,32 @@ it("prefers an exact serial, resolves an AVD name and rejects ambiguous models",
   ).toThrow(/online/);
 });
 
-it("bounds only the getprop probe and rejects a timed-out ABI result", () => {
-  const probe: RunProcess = (cmd, args, options) => {
-    if (args.includes("getprop")) {
-      expect(options.timeout).toBe(5_000);
-      return { status: null, stdout: "x86_64", stderr: "ETIMEDOUT" };
-    }
-    expect(options.timeout).toBeUndefined();
-    return run(cmd, args, options);
-  };
-  expect(() => deviceAbis("Test_AVD", {}, probe)).toThrow(
-    "Unable to query Android device",
-  );
+it("bounds every probe when resolving a named AVD", () => {
+  const probe = jest.fn(run);
+  expect(deviceAbis("Test_AVD", {}, probe)).toEqual(["x86_64"]);
+  expect(
+    probe.mock.calls.map(([, args, { timeout }]) => [args, timeout]),
+  ).toEqual([
+    [["devices", "-l"], ADB_PROBE_TIMEOUT_MS],
+    [["-s", "emulator-5554", "emu", "avd", "name"], ADB_PROBE_TIMEOUT_MS],
+    [
+      ["-s", "emulator-5554", "shell", "getprop", "ro.product.cpu.abilist"],
+      ADB_PROBE_TIMEOUT_MS,
+    ],
+  ]);
 });
+
+it.each(["devices", "emu", "getprop"])(
+  "rejects valid output when the %s probe times out",
+  (stage) => {
+    const probe: RunProcess = (cmd, args, options) => {
+      const result = run(cmd, args, options);
+      return args.includes(stage)
+        ? { ...result, status: null, stderr: "ETIMEDOUT" }
+        : result;
+    };
+    expect(() => deviceAbis("Test_AVD", {}, probe)).toThrow(
+      "Unable to query Android device",
+    );
+  },
+);

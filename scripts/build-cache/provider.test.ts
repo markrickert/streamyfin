@@ -53,16 +53,12 @@ beforeEach(() => {
     join(root, "node_modules"),
   );
   process.env = {
-    ...originalEnv,
+    NODE_ENV: "test",
     EXPO_TV: "0",
     STREAMYFIN_BUILD_CACHE_DIR: join(root, "cache"),
     GRADLE_USER_HOME: join(root, "gradle"),
     ANDROID_HOME: join(root, "sdk"),
   };
-  delete process.env.GITHUB_TOKEN;
-  delete process.env.STREAMYFIN_FAKE_CAST_DEVICES;
-  delete process.env.STREAMYFIN_BUILD_CACHE;
-  delete process.env.STREAMYFIN_BUILD_CACHE_REPO;
   mkdirSync(join(root, "android/app/src/main"), { recursive: true });
   mkdirSync(join(root, "sdk/build-tools/37"), { recursive: true });
   writeManifest();
