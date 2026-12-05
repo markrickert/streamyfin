@@ -4,7 +4,7 @@
 // the commit, run number and build time into `extra.build` on every build, so
 // the extra section must never be hashed, or no two commits would ever match.
 //
-// The fingerprint also misses two kinds of native input, and each must still
+// The fingerprint also misses these native inputs, and each must still
 // force a native build, or a repack would ship the old version of it:
 // - `targets/`, the Swift sources of the app extensions (the download Live
 //   Activity, the tvOS Top Shelf), which config plugins copy in at prebuild.
@@ -17,13 +17,22 @@
 // - The order of the config plugins: the fingerprint hashes the config as
 //   sorted JSON, while the order decides what each mod sees. app.config.ts
 //   adds plugins of its own, in an order of its own.
+// - Dependency specs outside semver ranges: two Git revisions can ship
+//   different native code under the same package version.
 // - The build workflow, which sets native build options the project does not:
 //   the Xcode and Java versions. A repack re-uploads the
 //   binary it started from, so without this a changed option would never
 //   reach the artifacts.
 const { existsSync, readFileSync, statSync } = require("node:fs");
+const { createRequire } = require("node:module");
+const { validRange } = createRequire(require.resolve("@expo/fingerprint"))(
+  "semver",
+);
 
 const { expo } = JSON.parse(readFileSync(`${__dirname}/app.json`, "utf8"));
+const { dependencies = {}, devDependencies = {} } = JSON.parse(
+  readFileSync(`${__dirname}/package.json`, "utf8"),
+);
 
 const configFiles = () => {
   const files = new Set();
@@ -93,10 +102,22 @@ module.exports = {
       ),
       reasons: ["Order of the config plugins in app.json"],
     },
+    // Expo ignores app.config.ts as a file source, even when listed explicitly.
     {
-      type: "file",
-      filePath: "app.config.ts",
+      type: "contents",
+      id: "app.config.ts",
+      contents: readFileSync(`${__dirname}/app.config.ts`, "utf8"),
       reasons: ["Config plugins app.config.ts adds, in its order"],
+    },
+    {
+      type: "contents",
+      id: "nonSemverDependencySpecs",
+      contents: JSON.stringify(
+        [...Object.entries(dependencies), ...Object.entries(devDependencies)]
+          .filter(([, spec]) => validRange(spec) === null)
+          .sort(),
+      ),
+      reasons: ["Dependency specs outside semver ranges"],
     },
     // A path can name a folder, as the iOS 26 .icon bundle.
     ...configFiles().map((filePath) => ({

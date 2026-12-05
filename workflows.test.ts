@@ -904,7 +904,7 @@ describe("local build-cache producers", () => {
       }
     },
   );
-  it("publishes all five Release rows and later development downloads when one lookup fails", async () => {
+  it("publishes all five Release rows and the newest trusted development downloads when one lookup fails", async () => {
     const hashes = {
       "ios-phone": "a".repeat(40),
       "ios-tv": "b".repeat(40),
@@ -941,6 +941,7 @@ describe("local build-cache producers", () => {
       html_url: `https://github.com/org/app/actions/runs/20/job/${id}`,
     }));
     const listArtifactsForRepo = jest.fn();
+    const repositoryId = 123;
     const failedName = `streamyfin-cache-android-phone-debug-device-debugkey-r1-fp-${hashes["android-phone"]}`;
     const paginate = jest.fn(async (_endpoint, { name }) => {
       if (name === failedName) {
@@ -949,12 +950,29 @@ describe("local build-cache producers", () => {
       const artifact = {
         name,
         id: 42,
-        workflow_run: { id: 10 },
+        workflow_run: {
+          id: 10,
+          repository_id: repositoryId,
+          head_repository_id: repositoryId,
+        },
+        expired: false,
+        created_at: "2026-12-02T00:00:00Z",
         size_in_bytes: 1048576,
       };
+      const newer = { ...artifact, created_at: "2026-12-03T00:00:00Z" };
+      if (name.includes("ios-tv-release")) {
+        return [{ ...newer, workflow_run: undefined }];
+      }
       return [
-        { ...artifact, expired: true, id: 99 },
-        ...(name.includes("ios-tv-release") ? [] : [artifact]),
+        {
+          ...newer,
+          id: 96,
+          workflow_run: { ...artifact.workflow_run, head_repository_id: 456 },
+        },
+        { ...newer, expired: undefined, id: 98 },
+        { ...newer, expired: true, id: 99 },
+        { ...artifact, created_at: "2026-12-01T00:00:00Z", id: 41 },
+        artifact,
       ];
     });
     const createComment = jest.fn();
@@ -963,7 +981,10 @@ describe("local build-cache producers", () => {
       core: { warning },
       context: {
         eventName: "pull_request",
-        payload: { pull_request: { number: 1, head: { sha: "abc1234" } } },
+        payload: {
+          repository: { id: repositoryId },
+          pull_request: { number: 1, head: { sha: "abc1234" } },
+        },
         repo: { owner: "org", repo: "app" },
       },
       github: {

@@ -535,6 +535,7 @@ jobs:
               ['Android Phone', 'android-phone', fingerprints['Android Phone']],
               ['Android TV', 'android-tv', fingerprints['Android TV']]
             ];
+            const repositoryId = context.payload.repository.id;
             for (const [target, prefix, hash] of cacheTargets) {
               const simulator = prefix.startsWith('ios-');
               const kind = simulator ? 'iOS simulator app' : 'Android Debug APK';
@@ -549,7 +550,14 @@ jobs:
                     core.warning(`Artifact lookup failed for ${name} (status: ${error.status ?? 'unknown'})`);
                     return [];
                   });
-                  const artifact = artifacts.find(item => item.name === name && !item.expired);
+                  // Fork runs can publish the same cache name in this repository.
+                  const [artifact] = artifacts.filter(item =>
+                    item.name === name && item.expired === false &&
+                    Number.isSafeInteger(item.workflow_run?.id) && item.workflow_run.id > 0 &&
+                    Number.isSafeInteger(repositoryId) && repositoryId > 0 &&
+                    item.workflow_run.repository_id === repositoryId &&
+                    item.workflow_run.head_repository_id === repositoryId
+                  ).sort((a, b) => b.created_at.localeCompare(a.created_at));
                   if (artifact) download = artifactDownload(artifact, simulator ? 'app' : 'APK');
                 }
                 commentBody += `| ${target} | ${mode} | ${kind} | ${formatFingerprint(hash)} | ${download} |\n`;
@@ -576,7 +584,7 @@ jobs:
               commentBody += `### 🔧 Installation Instructions\n\n`;
               commentBody += `- **Android APK**: Download and install directly on your device (enable "Install from unknown sources")\n`;
               commentBody += `- **iOS IPA**: Install using [AltStore](https://altstore.io/), [Sideloadly](https://sideloadly.io/), or Xcode\n\n`;
-              commentBody += `> ⚠️ **Note**: Artifacts expire in 7 days from build date\n\n`;
+              commentBody += `> ⚠️ **Note**: Sideload downloads expire after 7 days. Development builds expire after 90 days.\n\n`;
             } else {
               commentBody += `⏳ **Builds are starting up...** This comment will update automatically as each build completes.\n\n`;
             }
