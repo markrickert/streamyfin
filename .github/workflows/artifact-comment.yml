@@ -483,6 +483,10 @@ jobs:
                 } else if (matchingStatus.conclusion === 'failure') {
                   status = `[❌](${matchingStatus.url} "Failed")`;
                   downloadLink = '*Build failed*';
+                } else if (matchingStatus.conclusion === 'skipped') {
+                  const title = target.name === 'iOS' ? 'Skipped: needs EXPO_TOKEN to sign' : 'Skipped';
+                  status = `[⏭️](${matchingStatus.url} "${title}")`;
+                  downloadLink = '*Not built*';
                 } else if (matchingStatus.conclusion === 'cancelled') {
                   status = `[⚪](${matchingStatus.url} "Cancelled")`;
                   downloadLink = '*Build cancelled*';

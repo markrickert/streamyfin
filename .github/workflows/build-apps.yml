@@ -51,6 +51,7 @@ jobs:
       actions: read # list and download earlier runs' artifacts
       pull-requests: read # verify that the source commit belongs to this PR
     outputs:
+      can_sign: ${{ steps.signing.outputs.can_sign }}
       ios_phone_debug: ${{ steps.cache.outputs.ios_phone_debug }}
       ios_phone_release: ${{ steps.cache.outputs.ios_phone_release }}
       ios_tv_debug: ${{ steps.cache.outputs.ios_tv_debug }}
@@ -68,6 +69,12 @@ jobs:
       android_tv_source: ${{ steps.find.outputs.android_tv }}
 
     steps:
+      # A signed IPA needs EAS credentials to repack or build, so a run
+      # without the EAS token (a fork) skips the signed iOS jobs.
+      - name: 🔑 Check signing availability
+        id: signing
+        run: echo "can_sign=${{ secrets.EXPO_TOKEN != '' }}" >> "$GITHUB_OUTPUT"
+
       - name: 📥 Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -148,9 +155,7 @@ jobs:
           TV: ${{ steps.hash.outputs.tv }}
           ANDROID: ${{ steps.hash.outputs.android }}
           ANDROID_TV: ${{ steps.hash.outputs.android_tv }}
-          # A signed IPA is re-signed with files fetched from EAS, so a run
-          # without the EAS token (a fork PR) must build it on macOS.
-          CAN_SIGN: ${{ secrets.EXPO_TOKEN != '' }}
+          CAN_SIGN: ${{ steps.signing.outputs.can_sign }}
         run: |
           names=(
             "ios_phone_unsigned=streamyfin-ios-phone-unsigned-ipa-fp-$IOS"
@@ -610,7 +615,8 @@ jobs:
     # always() keeps a skipped repack job from skipping this required check,
     # which would count as a pass. The full build runs when no earlier IPA can
     # be repacked or the repack job did not succeed.
-    if: ${{ always() && !cancelled() && !contains(github.event.head_commit.message, '[skip ci]') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.fingerprint.outputs.ios_phone_source == '' || needs.repack-ios-phone.result != 'success') }}
+    # A fork without EXPO_TOKEN cannot run the signed build.
+    if: ${{ always() && !cancelled() && !contains(github.event.head_commit.message, '[skip ci]') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.fingerprint.outputs.can_sign == 'true' && (needs.fingerprint.outputs.ios_phone_source == '' || needs.repack-ios-phone.result != 'success') }}
     runs-on: xcode-27
     name: 🍎 Build iOS IPA (Phone)
     permissions:

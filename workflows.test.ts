@@ -817,6 +817,18 @@ describe("local build-cache producers", () => {
   const producers = workflow.slice(workflow.indexOf("  build-ios-phone-sim:"));
   const forkGate =
     "github.event.pull_request.head.repo.full_name == github.repository";
+  it("requires the fingerprint job's signing output for the signed iOS build", () => {
+    const signedBuild = workflow.slice(
+      workflow.indexOf("  build-ios-phone:"),
+      workflow.indexOf("  repack-ios-phone-unsigned:"),
+    );
+    expect(signedBuild).toMatch(
+      /^ {4}if: .*&& needs\.fingerprint\.outputs\.can_sign == 'true' &&/m,
+    );
+    expect(fingerprint).toMatch(
+      /^ {6}can_sign: \$\{\{ steps\.\w+\.outputs\.can_sign \}\}$/m,
+    );
+  });
   it("checks all six artifacts on scheduled and same-repo builds and rebuilds on lookup failure or full_build", () => {
     expect(fingerprint).toContain("pull-requests: read");
     expect(lookup).toContain(forkGate);
@@ -902,7 +914,6 @@ describe("local build-cache producers", () => {
     const allArtifacts = [
       `android-phone-apk-fp-${hashes["android-phone"]}`,
       `android-tv-apk-fp-${hashes["android-tv"]}`,
-      "ios-phone-ipa-03-12-2026_12-00-00",
       `ios-phone-unsigned-ipa-fp-${hashes["ios-phone"]}`,
       `ios-tv-unsigned-ipa-fp-${hashes["ios-tv"]}`,
     ].map((suffix, id) => ({
@@ -921,7 +932,14 @@ describe("local build-cache producers", () => {
       ["🤖 Repack Android APK (Phone)", "success"],
       ["🤖 Repack Android APK (TV)", "skipped"],
       ["🤖 Build Android APK (TV)", "success"],
-    ].map(([name, conclusion]) => ({ name, conclusion, status: "completed" }));
+      ["🍎 Build iOS IPA (Phone)", "skipped"],
+      ["🍎 Repack iOS IPA (Phone)", "skipped"],
+    ].map(([name, conclusion], id) => ({
+      name,
+      conclusion,
+      status: "completed",
+      html_url: `https://github.com/org/app/actions/runs/20/job/${id}`,
+    }));
     const listArtifactsForRepo = jest.fn();
     const failedName = `streamyfin-cache-android-phone-debug-device-debugkey-r1-fp-${hashes["android-phone"]}`;
     const paginate = jest.fn(async (_endpoint, { name }) => {
@@ -988,7 +1006,7 @@ describe("local build-cache producers", () => {
       "| 🤖 Android TV | 📺 | ✅ | 🏗️ Full build | `dddddddddddd` |",
     );
     expect(body).toContain(
-      '| 🍎 iOS | 📱 | [🔄](https://github.com/org/app/actions/runs/20 "Building...") | — | — |',
+      '| 🍎 iOS | 📱 | [⏭️](https://github.com/org/app/actions/runs/20/job/4 "Skipped: needs EXPO_TOKEN to sign") | — | — | *Not built* |',
     );
     expect(body).toContain(
       '| 🍎 iOS Unsigned | 📱 | [🔄](https://github.com/org/app/actions/runs/20 "Building...") | — | `aaaaaaaaaaaa` |',
