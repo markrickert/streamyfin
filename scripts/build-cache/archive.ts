@@ -264,6 +264,8 @@ export async function extractArtifact(
     kind === "app" ? "simulator.tar" : "Streamyfin.apk",
   );
   try {
+    // Only trusted-repo downloads capped at MAX_DOWNLOAD_BYTES reach this reader,
+    // so we enforce MAX_ARCHIVE_MEMBERS on the parsed directory.
     const entries = Object.values(await zip.entries());
     if (
       entries.length !== (await zip.entriesCount) ||

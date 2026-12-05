@@ -81,7 +81,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     }
   }
 
-  // Only override googleServicesFile if env var is set
   const androidConfig: { googleServicesFile?: string } = {};
   if (process.env.GOOGLE_SERVICES_JSON) {
     androidConfig.googleServicesFile = process.env.GOOGLE_SERVICES_JSON;
@@ -101,6 +100,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
 
   return {
     ...(Object.keys(androidConfig).length > 0 && { android: androidConfig }),
+    // Keep the input config last so Android uses the Firebase file selected by app.json.
     ...config,
     buildCacheProvider: { plugin: "./scripts/build-cache/provider.ts" },
   } as ExpoConfig;

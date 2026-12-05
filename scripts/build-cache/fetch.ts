@@ -21,10 +21,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir as osHomedir, platform as osPlatform } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import {
+  CACHE_ENTRY_MARKER,
   CACHE_TTL_MS,
   DEFAULT_MAX_CACHE_GB,
   DOWNLOAD_TIMEOUT_MS,
@@ -51,7 +52,6 @@ import { artifactName, type Variant } from "./variants";
 export type { FetchLike } from "./github";
 
 const DEFAULT_REPO = "streamyfin/streamyfin";
-const CACHE_ENTRY_MARKER = ".streamyfin-cache-entry";
 
 const BYTES_PER_GB = 1024 * 1024 * 1024;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
@@ -68,7 +68,6 @@ export interface FetchDeps {
   repositoryId?: number;
   inspect: (path: string) => string[];
   required: string[];
-  localOnly?: boolean;
   run?: RunProcess;
   stderr?: (message: string) => void;
 }
@@ -107,18 +106,17 @@ const safeRm = (target: string) => {
 
 /** Resolves the native build cache directory for the current platform. */
 export const resolveCacheDir = (deps: Partial<FetchDeps> = {}): string => {
-  if (deps.cacheDir) return deps.cacheDir;
   const env = deps.env ?? process.env;
-  const override = env.STREAMYFIN_BUILD_CACHE_DIR?.trim();
-  if (override) return override;
+  const override = deps.cacheDir || env.STREAMYFIN_BUILD_CACHE_DIR?.trim();
+  if (override) return resolve(override);
 
   const home = (deps.homedir ?? osHomedir)();
   const platform = (deps.platform ?? osPlatform)();
   if (platform === "darwin") {
-    return join(home, "Library", "Caches", "streamyfin-native");
+    return resolve(home, "Library", "Caches", "streamyfin-native");
   }
   const xdg = env.XDG_CACHE_HOME?.trim() || join(home, ".cache");
-  return join(xdg, "streamyfin-native");
+  return resolve(xdg, "streamyfin-native");
 };
 
 const resolveToken = (
@@ -259,6 +257,7 @@ export const prune = (deps: Partial<FetchDeps> = {}): PruneResult => {
   const removed: string[] = [];
   const skipped: PruneSkippedEntry[] = [];
   let freedBytes = 0;
+  let unremovableBytes = 0;
   const entries: Array<{
     name: string;
     path: string;
@@ -276,21 +275,20 @@ export const prune = (deps: Partial<FetchDeps> = {}): PruneResult => {
     let size = 0;
     try {
       stat = statSync(entryPath);
+      if (!existsSync(join(entryPath, CACHE_ENTRY_MARKER))) continue;
       if (/^repack-[a-f0-9-]{36}$/.test(entryName)) {
         const pid = Number(readFileSync(join(entryPath, "owner.pid"), "utf8"));
         if (Number.isSafeInteger(pid) && pid > 0 && !ownerAlive(pid))
           safeRm(entryPath);
         continue;
       }
-      if (!existsSync(join(entryPath, CACHE_ENTRY_MARKER))) continue;
-      if (
-        readdirSync(entryPath).some(
-          (name) =>
-            name.startsWith(".pid-") && ownerAlive(Number(name.slice(5))),
-        )
-      )
+      const temporary =
+        entryName.startsWith(".tmp-") || entryName.startsWith(".trash-");
+      if (readdirSync(entryPath).some(liveLease)) {
+        if (!temporary) unremovableBytes += directorySize(entryPath);
         continue;
-      if (entryName.startsWith(".tmp-") || entryName.startsWith(".trash-")) {
+      }
+      if (temporary) {
         if (nowMs - stat.mtimeMs > TEMP_ENTRY_TTL_MS) {
           size = directorySize(entryPath);
           if (
@@ -325,7 +323,6 @@ export const prune = (deps: Partial<FetchDeps> = {}): PruneResult => {
   }
 
   const live: typeof entries = [];
-  let unremovableBytes = 0;
 
   for (const entry of entries) {
     if (nowMs - entry.atimeMs > CACHE_TTL_MS) {
@@ -391,13 +388,12 @@ function namespace(variant: Variant, hash: string, deps: FetchDeps) {
   )
     throw new Error("Invalid build cache repository");
   if (!/^[0-9a-f]{40}$/.test(hash)) throw new Error("Invalid fingerprint");
-  const cache = resolve(resolveCacheDir(deps));
+  const cache = resolveCacheDir(deps);
   const prefix = `${repo.replace("/", "_")}--`;
   return {
     repo,
     cache,
     ci: join(cache, prefix + artifactName(variant, hash)),
-    local: join(cache, `${prefix + variant.id}-${variant.recipe}-${hash}--`),
   };
 }
 
@@ -439,7 +435,7 @@ function cached(dir: string, variant: Variant, deps: FetchDeps) {
   }
   try {
     writeFileSync(join(dir, `.pid-${process.pid}`), "");
-    if (identity(dir) !== original || readdirSync(dir).some(liveRetirement))
+    if (readdirSync(dir).some(liveRetirement) || identity(dir) !== original)
       return null;
     touchEntry(dir, (deps.now ?? Date.now)());
     return binary;
@@ -482,20 +478,6 @@ function publish(
   }
 }
 
-export function storeLocal(
-  variant: Variant,
-  hash: string,
-  path: string,
-  deps: FetchDeps,
-) {
-  const { local } = namespace(variant, hash, deps);
-  const actual = slices(path, variant, deps);
-  if (!covers(actual, deps.required)) return null;
-  const result = publish(local + actual.join("_"), path, variant, deps);
-  if (result) pruneBestEffort(deps);
-  return result;
-}
-
 const pruneBestEffort = (deps: FetchDeps) => {
   try {
     prune(deps);
@@ -510,19 +492,13 @@ export async function fetchVariant(
   const env = deps.env ?? process.env;
   let token: string | null = null;
   try {
-    const { repo, cache, ci, local } = namespace(variant, hash, deps);
+    const { repo, cache, ci } = namespace(variant, hash, deps);
     mkdirSync(cache, { recursive: true });
-    const paths = deps.localOnly ? [] : [ci];
-    for (const dir of readdirSync(cache))
-      if (dir.startsWith(basename(local))) paths.push(join(cache, dir));
-    for (const dir of paths) {
-      const path = cached(dir, variant, deps);
-      if (path) {
-        pruneBestEffort(deps);
-        return { path };
-      }
+    const path = cached(ci, variant, deps);
+    if (path) {
+      pruneBestEffort(deps);
+      return { path };
     }
-    if (deps.localOnly) throw new Error("No compatible local build");
     token = resolveToken(env, deps.run ?? defaultRun);
     if (!token)
       throw new Error(

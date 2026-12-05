@@ -79,6 +79,7 @@ it("preserves executable modes, long PAX names and confined relative links", asy
 it.each(["hardlink", "fifo", "device", "outside", "pax-path", "pax-link"])(
   "rejects unsupported tar member %s",
   async (kind) => {
+    // Python 3.11 provides tarfile for these fixtures and is required by CONTRIBUTING.md.
     const make = `import sys,tarfile
 kind=sys.argv[1]
 with tarfile.open(fileobj=sys.stdout.buffer,mode="w|",format=tarfile.PAX_FORMAT) as t:

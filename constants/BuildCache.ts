@@ -1,3 +1,4 @@
+export const CACHE_ENTRY_MARKER = ".streamyfin-cache-entry";
 export const MAX_DOWNLOAD_BYTES = 1024 ** 3;
 export const MAX_EXPANDED_BYTES = 2 * MAX_DOWNLOAD_BYTES;
 export const DOWNLOAD_TIMEOUT_MS = 5 * 60 * 1000;

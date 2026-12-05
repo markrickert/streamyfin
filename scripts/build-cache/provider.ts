@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir, machine } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, join } from "node:path";
 import type {
   CalculateFingerprintHashProps,
   ResolveBuildCacheProps,
@@ -15,19 +15,14 @@ import type {
 } from "expo/config";
 import { AndroidConfig, IOSConfig } from "expo/config-plugins";
 import { expo } from "../../app.json";
+import { CACHE_ENTRY_MARKER } from "../../constants/BuildCache";
 import { deviceAbis } from "./android-abi";
-import { validateTree, within } from "./archive";
-import {
-  type FetchDeps,
-  fetchVariant,
-  InspectionUnavailable,
-  resolveCacheDir,
-  storeLocal,
-} from "./fetch";
+import { validateTree } from "./archive";
+import { fetchVariant, InspectionUnavailable, resolveCacheDir } from "./fetch";
 import { hashFor } from "./fingerprint";
 import { childEnvironment, defaultRun, redact } from "./process";
 import { repackVariant, resolveLatestBuildToolsDir } from "./repack";
-import { configuredAbis, VARIANTS, type Variant } from "./variants";
+import { VARIANTS, type Variant } from "./variants";
 
 type Props = CalculateFingerprintHashProps;
 type Options = Props["runOptions"] & {
@@ -38,16 +33,7 @@ type Options = Props["runOptions"] & {
   allArch?: boolean;
   appId?: string;
 };
-const decisions = new WeakMap<
-  Options,
-  {
-    initial: string | null;
-    logged: boolean;
-    lookedUp: boolean;
-    confirmed: boolean;
-    hit: boolean;
-  }
->();
+const fingerprintedRuns = new WeakSet<Props["runOptions"]>();
 
 function command(cmd: string, args: string[], cwd: string) {
   const r = defaultRun(cmd, args, { cwd, env: childEnvironment(process.env) });
@@ -113,6 +99,10 @@ async function eligible({ platform, runOptions, projectRoot }: Props) {
   const opts = runOptions as Options;
   if (process.env.STREAMYFIN_BUILD_CACHE === "0")
     throw new Error("disabled by STREAMYFIN_BUILD_CACHE");
+  if (platform === "ios" && opts.buildCache === false)
+    throw new Error("disabled by --no-build-cache");
+  if (platform === "android" && opts.allArch)
+    throw new Error("--all-arch requires a local build");
   const form = process.env.EXPO_TV === "1" ? "tv" : "phone";
   const mode =
     platform === "ios"
@@ -143,7 +133,7 @@ async function eligible({ platform, runOptions, projectRoot }: Props) {
           projectRoot,
           "modules/mpv-player/android",
           "streamyfinFakeCastDevices",
-        ) ?? "",
+        )?.trim() ?? "",
       )
     )
       throw new Error("Gradle fake Cast devices enabled");
@@ -257,66 +247,40 @@ function inspectProduct(path: string, v: Variant, root: string) {
   );
 }
 
-function selection(props: Props, v: Variant): FetchDeps {
+function selection(props: Props, v: Variant) {
   const opts = props.runOptions as Options;
   const required =
     v.os === "ios"
       ? [machine().replace("aarch64", "arm64")]
       : deviceAbis(opts.device, process.env);
-  if (opts.allArch) {
-    const full =
-      gradleProperty(
-        props.projectRoot,
-        "android/app",
-        "reactNativeArchitectures",
-      )?.split(",") ?? configuredAbis;
-    required.push(...full.map((s) => s.trim()));
-  }
+  if (v.os === "ios" && !required.includes("arm64"))
+    throw new Error("CI simulator builds require arm64");
   return {
+    cacheDir: resolveCacheDir(),
     required,
-    localOnly:
-      !!opts.allArch || (v.os === "ios" && !required.includes("arm64")),
-    inspect: (path) => inspectProduct(path, v, props.projectRoot),
+    inspect: (path: string) => inspectProduct(path, v, props.projectRoot),
   };
 }
 
-function miss(opts: Options, e: unknown) {
-  const state = decisions.get(opts);
-  if (state && !state.logged) {
-    state.logged = true;
-    console.info(
-      "[build cache] " +
-        redact(e instanceof Error ? e.message : String(e), process.env)
-          .replace(/\s+/g, " ")
-          .trim(),
-    );
-  }
+function miss(e: unknown) {
+  console.info(
+    "[build cache] " +
+      redact(e instanceof Error ? e.message : String(e), process.env)
+        .replace(/\s+/g, " ")
+        .trim(),
+  );
   return null;
 }
 
 export async function calculateFingerprintHash(props: Props) {
-  const key = props.runOptions;
-  const previous = decisions.get(key);
-  const state = previous ?? {
-    initial: null,
-    logged: false,
-    lookedUp: false,
-    confirmed: false,
-    hit: false,
-  };
-  decisions.set(key, state);
+  // Expo asks again after compiling. Only the lookup needs a fingerprint.
+  if (fingerprintedRuns.has(props.runOptions)) return null;
+  fingerprintedRuns.add(props.runOptions);
   try {
-    if (previous && !state.initial) return null;
     const v = await eligible(props);
-    const hash = hashFor(v, { projectRoot: props.projectRoot });
-    if (previous && hash !== state.initial)
-      throw new Error("Fingerprint changed during compilation");
-    state.confirmed = !!previous && state.lookedUp;
-    state.initial = hash;
-    return hash;
+    return hashFor(v, { projectRoot: props.projectRoot });
   } catch (e) {
-    state.initial = null;
-    return miss(key, e);
+    return miss(e);
   }
 }
 
@@ -337,14 +301,15 @@ async function releaseOutput(
   base: string,
   v: Variant,
   root: string,
-  deps: FetchDeps,
+  deps: ReturnType<typeof selection>,
 ) {
-  const dir = join(resolveCacheDir(), `repack-${randomUUID()}`);
+  const dir = join(deps.cacheDir, `repack-${randomUUID()}`);
   mkdirSync(dir);
   const work = join(dir, "work");
   const outputPath = join(dir, "out", basename(base));
   try {
     writeFileSync(join(dir, "owner.pid"), String(process.pid));
+    writeFileSync(join(dir, CACHE_ENTRY_MARKER), "");
     const signing = v.os === "ios" ? appleSigning(base, root) : undefined;
     const r = await repackVariant({
       sourcePath: base,
@@ -409,36 +374,21 @@ async function releaseOutput(
 }
 
 export async function resolveBuildCache(props: ResolveBuildCacheProps) {
-  const state = decisions.get(props.runOptions);
-  if (!state || state.initial !== props.fingerprintHash) return null;
   try {
     const v = await eligible(props);
-    state.lookedUp = true;
     const deps = selection(props, v);
     const r = await fetchVariant(v, props.fingerprintHash, deps);
     if (r.path === null) throw new Error(r.reason);
-    const path =
-      v.config === "release"
-        ? await releaseOutput(r.path, v, props.projectRoot, deps)
-        : r.path;
-    state.hit = true;
-    return path;
+    // Native edits can land after handoff to Expo. Rechecking here would add a
+    // full fingerprint pass to every hit and still leave that window open.
+    return v.config === "release"
+      ? await releaseOutput(r.path, v, props.projectRoot, deps)
+      : r.path;
   } catch (e) {
-    return miss(props.runOptions, e);
+    return miss(e);
   }
 }
 
-export async function uploadBuildCache(props: UploadBuildCacheProps) {
-  const state = decisions.get(props.runOptions);
-  if (!state?.confirmed || state.hit || state.initial !== props.fingerprintHash)
-    return null;
-  try {
-    const v = await eligible(props);
-    const path = resolve(props.projectRoot, props.buildPath);
-    if (within(resolveCacheDir(), path) || !path.endsWith(`.${v.kind}`))
-      return null;
-    return storeLocal(v, props.fingerprintHash, path, selection(props, v));
-  } catch (e) {
-    return miss(props.runOptions, e);
-  }
+export async function uploadBuildCache(_props: UploadBuildCacheProps) {
+  return null;
 }

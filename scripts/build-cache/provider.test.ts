@@ -8,8 +8,8 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import os, { tmpdir } from "node:os";
+import { dirname, join, sep } from "node:path";
 import { expo } from "../../app.json";
 import * as proc from "./process";
 import {
@@ -18,12 +18,13 @@ import {
   uploadBuildCache,
 } from "./provider";
 import { SENTINEL_SENTRY_DSN } from "./repack";
+import { artifactName, variantById } from "./variants";
 
 const simulatorInfo = { platform: "iPhoneSimulator", family: 1 };
 const originalEnv = process.env;
+const originalCwd = process.cwd();
 const hash = "a".repeat(40);
 let root: string;
-let nextHash: string;
 let bundle: string;
 let argsSeen: string[];
 let signature: string;
@@ -61,10 +62,10 @@ beforeEach(() => {
   delete process.env.GITHUB_TOKEN;
   delete process.env.STREAMYFIN_FAKE_CAST_DEVICES;
   delete process.env.STREAMYFIN_BUILD_CACHE;
+  delete process.env.STREAMYFIN_BUILD_CACHE_REPO;
   mkdirSync(join(root, "android/app/src/main"), { recursive: true });
   mkdirSync(join(root, "sdk/build-tools/37"), { recursive: true });
   writeManifest();
-  nextHash = hash;
   bundle = "";
   argsSeen = [];
   signature = "a".repeat(64);
@@ -77,7 +78,7 @@ beforeEach(() => {
     if (args.includes("fingerprint:generate"))
       stdout = JSON.stringify({
         sources: [{ id: "expoConfig" }],
-        hash: nextHash,
+        hash,
       });
     else if (args.includes("devices"))
       stdout = "emulator-5554 device model:Phone";
@@ -117,32 +118,44 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  process.chdir(originalCwd);
   process.env = originalEnv;
   jest.restoreAllMocks();
   rmSync(root, { recursive: true, force: true });
 });
-async function lookup(p: ReturnType<typeof props>) {
+async function lookup(p: Parameters<typeof calculateFingerprintHash>[0]) {
   const fingerprintHash = await calculateFingerprintHash(p);
   return fingerprintHash ? resolveBuildCache({ ...p, fingerprintHash }) : null;
 }
-it("stores a locally compiled APK even after Expo sets binary and serves the next invocation offline", async () => {
-  const opts: { binary?: string } = {};
-  const p = props(opts);
-  expect(await lookup(p)).toBeNull();
-  opts.binary = product(join(root, "android/app/debug.apk"));
-  expect(await calculateFingerprintHash(p)).toBe(hash);
-  const saved = await uploadBuildCache({
-    ...p,
-    fingerprintHash: hash,
-    buildPath: opts.binary,
-  });
-  expect(saved).toContain("x86_64");
-  argsSeen = [];
-  expect(await lookup(props())).toBe(saved);
-  expect(argsSeen).not.toContain("gh");
-  expect(await lookup(props({ allArch: true }))).toBeNull();
-  expect(argsSeen).not.toContain("gh");
-});
+it.each(["ios", "android"] as const)(
+  "never publishes a local %s build after a cache miss",
+  async (platform) => {
+    const options = {
+      configuration: "Release" as const,
+      binary: undefined as string | undefined,
+    };
+    if (platform === "ios") appleProject(false);
+    const p = { platform, projectRoot: root, runOptions: options };
+    expect(await lookup(p)).toBeNull();
+    const buildPath =
+      platform === "ios" ? join(root, "local.app") : join(root, "local.apk");
+    product(platform === "ios" ? join(buildPath, "client") : buildPath);
+    if (platform === "android") options.binary = buildPath;
+    const uploadHash = await calculateFingerprintHash(p);
+    expect(
+      await uploadBuildCache({
+        ...p,
+        buildPath,
+        fingerprintHash: uploadHash ?? hash,
+      }),
+    ).toBeNull();
+    expect(readdirSync(process.env.STREAMYFIN_BUILD_CACHE_DIR!)).toEqual([]);
+    expect(uploadHash).toBeNull();
+    expect(
+      await lookup({ ...p, runOptions: { configuration: "Release" } }),
+    ).toBeNull();
+  },
+);
 it.each([
   "disabled",
   "shell fake Cast",
@@ -205,68 +218,81 @@ it("follows Gradle project-property precedence for fake Cast", async () => {
     '"-Dorg.gradle.project.streamyfinFakeCastDevices=false"';
   expect(await calculateFingerprintHash(props())).toBe(hash);
 });
-it.each(["changed", "failed first", "changed project"])(
-  "skips uploads after a %s lookup fingerprint or form",
-  async (kind) => {
-    const p = props();
-    if (kind === "failed first") nextHash = "";
-    expect(await lookup(p)).toBeNull();
-    nextHash = kind === "changed" ? "b".repeat(40) : hash;
-    if (kind === "changed project") writeManifest(true);
-    expect(await calculateFingerprintHash(p)).toBeNull();
-    expect(
-      await uploadBuildCache({
-        ...p,
-        fingerprintHash: nextHash,
-        buildPath: "local.apk",
-      }),
-    ).toBeNull();
-    expect(console.info).toHaveBeenCalledTimes(1);
+it.each([" true ", "\tY"])(
+  "bypasses a padded Gradle fake Cast value %j",
+  async (value) => {
+    process.env.ORG_GRADLE_PROJECT_streamyfinFakeCastDevices = value;
+    expect(await calculateFingerprintHash(props())).toBeNull();
+    expect(argsSeen).toEqual([]);
   },
 );
-it("repacks every local release hit from the same immutable base and discards failed signatures", async () => {
-  const { X509Certificate } = require("node:crypto");
-  const pem = require("node:tls").rootCertificates[0];
-  signingDigest = new X509Certificate(pem).fingerprint256
-    .replaceAll(":", "")
-    .toLowerCase();
-  bundle = "first edit";
-  const p = props({ variant: "release" });
-  expect(await lookup(p)).toBeNull();
-  expect(await calculateFingerprintHash(p)).toBe(hash);
-  const base = await uploadBuildCache({
-    ...p,
-    fingerprintHash: hash,
-    buildPath: product(join(root, "local.apk")),
-  });
-  const first = await lookup(props({ variant: "release" }));
-  expect(readFileSync(first!, "utf8")).toBe("first edit");
-  bundle = "second edit";
-  const second = await lookup(props({ variant: "release" }));
-  expect(first).not.toBe(second);
-  expect(readFileSync(second!, "utf8")).toBe("second edit");
-  expect(readFileSync(base!, "utf8")).toBe("base");
-  signingDigest = "0".repeat(64);
-  expect(await lookup(props({ variant: "release" }))).toBeNull();
-  expect(existsSync(repackOutput)).toBe(false);
-  expect(existsSync(`${repackOutput}.repack.log`)).toBe(true);
-  expect(readdirSync(dirname(dirname(second!))).sort()).toEqual([
-    "out",
-    "owner.pid",
-  ]);
+it("serves a cached CI APK offline and bypasses it for --all-arch", async () => {
+  const apk = seedCiProduct("android-phone-debug-device-debugkey");
+  expect(await lookup(props())).toBe(apk);
+  expect(await lookup(props({ allArch: true }))).toBeNull();
+  expect(argsSeen).not.toContain("gh");
 });
+it.each(["absolute", "relative"])(
+  "repacks each Release hit under the %s cache override and discards failed signatures",
+  async (override) => {
+    const invocation = join(root, "invocation");
+    mkdirSync(invocation);
+    process.chdir(invocation);
+    const cache = join(process.cwd(), "cache");
+    process.env.STREAMYFIN_BUILD_CACHE_DIR =
+      override === "relative" ? "cache" : cache;
+    const { X509Certificate } = require("node:crypto");
+    const pem = require("node:tls").rootCertificates[0];
+    signingDigest = new X509Certificate(pem).fingerprint256
+      .replaceAll(":", "")
+      .toLowerCase();
+    bundle = "first edit";
+    const base = seedCiProduct("android-phone-release-device-debugkey", cache);
+    const first = await lookup(props({ variant: "release" }));
+    expect(first?.startsWith(`${cache}${sep}`)).toBe(true);
+    expect(existsSync(join(root, "cache"))).toBe(false);
+    expect(readFileSync(first!, "utf8")).toBe("first edit");
+    bundle = "second edit";
+    const second = await lookup(props({ variant: "release" }));
+    expect(first).not.toBe(second);
+    expect(readFileSync(second!, "utf8")).toBe("second edit");
+    expect(readFileSync(base, "utf8")).toBe("base");
+    signingDigest = "0".repeat(64);
+    expect(await lookup(props({ variant: "release" }))).toBeNull();
+    expect(existsSync(repackOutput)).toBe(false);
+    expect(existsSync(`${repackOutput}.repack.log`)).toBe(true);
+    expect(readdirSync(dirname(dirname(second!))).sort()).toEqual([
+      ".streamyfin-cache-entry",
+      "out",
+      "owner.pid",
+    ]);
+  },
+);
 
-it.each([false, true])(
-  "checks the app target SDK, product family, signature and cached bundle for tv=%s",
-  async (tv) => {
-    const sdk = tv ? "appletvos" : "iphoneos";
-    process.env.EXPO_TV = tv ? "1" : "0";
-    simulatorInfo.platform = tv ? "AppleTVSimulator" : "iPhoneSimulator";
-    simulatorInfo.family = tv ? 3 : 1;
-    const pbx = product(join(root, "ios/Client.xcodeproj/project.pbxproj"));
-    writeFileSync(
-      pbx,
-      `// !$*UTF8*$!
+function seedCiProduct(
+  variantId: string,
+  cacheDir = process.env.STREAMYFIN_BUILD_CACHE_DIR!,
+) {
+  const variant = variantById(variantId)!;
+  const entry = join(
+    cacheDir,
+    `streamyfin_streamyfin--${artifactName(variant, hash)}`,
+  );
+  const path = join(entry, `Streamyfin.${variant.kind}`);
+  product(variant.kind === "app" ? join(path, "client") : path);
+  writeFileSync(join(entry, ".streamyfin-cache-entry"), "");
+  return path;
+}
+function appleProject(tv: boolean) {
+  jest.spyOn(os, "machine").mockReturnValue("arm64");
+  const sdk = tv ? "appletvos" : "iphoneos";
+  process.env.EXPO_TV = tv ? "1" : "0";
+  simulatorInfo.platform = tv ? "AppleTVSimulator" : "iPhoneSimulator";
+  simulatorInfo.family = tv ? 3 : 1;
+  const pbx = product(join(root, "ios/Client.xcodeproj/project.pbxproj"));
+  writeFileSync(
+    pbx,
+    `// !$*UTF8*$!
 {
  archiveVersion = 1;
  objects = {
@@ -286,7 +312,29 @@ it.each([false, true])(
  rootObject = A /* Project */;
 }
 `,
-    );
+  );
+}
+
+it.each([undefined, true, false])(
+  "honors the Apple simulator buildCache flag %s on a seeded hit",
+  async (buildCache) => {
+    appleProject(false);
+    seedCiProduct("ios-phone-release-simulator-unsigned");
+    const p = {
+      projectRoot: root,
+      platform: "ios" as const,
+      runOptions: { configuration: "Release" as const, buildCache },
+    };
+    const result = await lookup(p);
+    if (buildCache === false) expect(result).toBeNull();
+    else expect(result).toContain("repack-");
+  },
+);
+
+it.each([false, true])(
+  "checks the app target SDK, product family, signature and cached bundle for tv=%s",
+  async (tv) => {
+    appleProject(tv);
     const p = {
       projectRoot: root,
       platform: "ios" as const,
@@ -298,22 +346,14 @@ it.each([false, true])(
         runOptions: { ...p.runOptions, scheme: "Other" },
       }),
     ).toBeNull();
-    expect(await calculateFingerprintHash(p)).toBe(hash);
-    expect(await resolveBuildCache({ ...p, fingerprintHash: hash })).toBeNull();
-    expect(await calculateFingerprintHash(p)).toBe(hash);
-    const app = join(root, "Client.app");
-    product(join(app, "client"));
+    const variant = tv
+      ? "ios-tv-release-simulator-unsigned"
+      : "ios-phone-release-simulator-unsigned";
+    const app = seedCiProduct(variant);
     symlinkSync("client", join(app, "link"));
-    expect(
-      await uploadBuildCache({ ...p, fingerprintHash: hash, buildPath: app }),
-    ).toBeNull();
-    rmSync(join(app, "link"));
-    const base = await uploadBuildCache({
-      ...p,
-      fingerprintHash: hash,
-      buildPath: app,
-    });
-    expect(base).toContain(".app");
+    expect(await lookup(p)).toBeNull();
+    expect(existsSync(app)).toBe(false);
+    seedCiProduct(variant);
     const next = { ...p, runOptions: { ...p.runOptions } };
     expect(await calculateFingerprintHash(next)).toBe(hash);
     const output = await resolveBuildCache({ ...next, fingerprintHash: hash });

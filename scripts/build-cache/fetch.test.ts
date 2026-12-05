@@ -20,7 +20,6 @@ import {
   InspectionUnavailable,
   prune,
   resolveCacheDir,
-  storeLocal,
 } from "./fetch";
 import { artifactName, variantById } from "./variants";
 
@@ -133,6 +132,30 @@ describe("prune", () => {
     expect(existsSync(join(cacheDir, "just-under"))).toBe(true);
     expect(existsSync(join(cacheDir, "just-over"))).toBe(false);
     expect(result.remainingBytes).toBe(100);
+  });
+  it("counts leased entries toward the budget and keeps them even when they exceed it", () => {
+    for (const name of ["leased", "idle"]) {
+      const dir = join(cacheDir, name);
+      mkdirSync(dir);
+      writeFileSync(join(dir, ".streamyfin-cache-entry"), "");
+      writeFileSync(join(dir, "app.apk"), Buffer.alloc(600));
+    }
+    writeFileSync(join(cacheDir, "leased", `.pid-${process.pid}`), "");
+    const budget = (bytes: number) => ({
+      cacheDir,
+      env: { STREAMYFIN_BUILD_CACHE_MAX_GB: String(bytes / 1024 ** 3) },
+    });
+    expect(prune(budget(1000))).toMatchObject({
+      removed: ["idle"],
+      freedBytes: 600,
+      remainingBytes: 600,
+    });
+    expect(prune(budget(500))).toMatchObject({
+      removed: [],
+      freedBytes: 0,
+      remainingBytes: 600,
+    });
+    expect(existsSync(join(cacheDir, "leased", "app.apk"))).toBe(true);
   });
 
   it("removes .tmp-* and .trash-* entries older than 1 hour while keeping newer ones and counting cache entries", () => {
@@ -329,17 +352,55 @@ describe("binary lookup and publication", () => {
     };
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
-  it("keeps a compatible local multi-ABI build offline, isolated by repository and actual slices", async () => {
-    const file = join(dir, "local.apk");
-    writeFileSync(file, "arm64-v8a x86_64");
-    const saved = storeLocal(apkVariant, hash, file, deps);
-    expect(saved).toContain("arm64-v8a_x86_64");
-    writeFileSync(file, "x86_64 arm64-v8a");
-    expect(storeLocal(apkVariant, hash, file, deps)).toBe(saved);
-    expect(readFileSync(saved!, "utf8")).toBe("arm64-v8a x86_64");
-    expect(
-      (await fetchVariant(apkVariant, hash, { ...deps, localOnly: true })).path,
-    ).toBe(saved);
+  const seedCi = (abis: string) => {
+    const entry = join(
+      deps.cacheDir!,
+      `streamyfin_streamyfin--${artifactName(apkVariant, hash)}`,
+    );
+    mkdirSync(entry, { recursive: true });
+    writeFileSync(join(entry, ".streamyfin-cache-entry"), "");
+    const apk = join(entry, "Streamyfin.apk");
+    writeFileSync(apk, abis);
+    return apk;
+  };
+  it("misses when the directory is replaced during the post-lease scan", async () => {
+    const entry = dirname(seedCi("x86_64"));
+    const lease = join(entry, `.pid-${process.pid}`);
+    const retired = join(dir, "retired");
+    const replacement = join(dir, "replacement");
+    fs.cpSync(entry, replacement, { recursive: true });
+    const read = fs.readdirSync;
+    const scan = jest
+      .spyOn(fs, "readdirSync")
+      .mockImplementation((path, opts) => {
+        if (path === entry && existsSync(lease) && existsSync(replacement)) {
+          fs.renameSync(entry, retired);
+          fs.renameSync(replacement, entry);
+        }
+        return read(path, opts);
+      });
+    try {
+      const result = await fetchVariant(apkVariant, hash, deps);
+      expect(existsSync(join(retired, `.pid-${process.pid}`))).toBe(true);
+      expect(existsSync(lease)).toBe(false);
+      expect(result.path).toBeNull();
+    } finally {
+      scan.mockRestore();
+    }
+  });
+  it("ignores a legacy locally compiled APK even when its fingerprint and ABI match", async () => {
+    const legacy = join(
+      deps.cacheDir!,
+      `streamyfin_streamyfin--${apkVariant.id}-${apkVariant.recipe}-${hash}--x86_64`,
+    );
+    mkdirSync(legacy, { recursive: true });
+    writeFileSync(join(legacy, ".streamyfin-cache-entry"), "");
+    writeFileSync(join(legacy, "Streamyfin.apk"), "x86_64");
+    expect((await fetchVariant(apkVariant, hash, deps)).path).toBeNull();
+  });
+  it("serves a compatible CI APK offline only for its repository and actual slices", async () => {
+    const saved = seedCi("arm64-v8a x86_64");
+    expect((await fetchVariant(apkVariant, hash, deps)).path).toBe(saved);
     expect(
       (
         await fetchVariant(apkVariant, hash, {
@@ -358,9 +419,7 @@ describe("binary lookup and publication", () => {
     ).toBeNull();
   });
   it("preserves a disk build if the inspection tool is unavailable", async () => {
-    const file = join(dir, "client.apk");
-    writeFileSync(file, "x86_64");
-    const path = storeLocal(apkVariant, hash, file, deps);
+    const path = seedCi("x86_64");
     const unavailable = {
       ...deps,
       inspect: () => {
@@ -370,15 +429,9 @@ describe("binary lookup and publication", () => {
     expect((await fetchVariant(apkVariant, hash, unavailable)).path).toBeNull();
     expect((await fetchVariant(apkVariant, hash, deps)).path).toBe(path);
   });
-  it("quarantines an invalid binary before considering another compatible scope", async () => {
-    const file = join(dir, "local.apk");
-    writeFileSync(file, "arm64-v8a x86_64");
-    const broken = storeLocal(apkVariant, hash, file, deps)!;
-    writeFileSync(file, "x86_64");
-    const good = storeLocal(apkVariant, hash, file, deps);
-    rmSync(join(dirname(broken), `.pid-${process.pid}`));
-    writeFileSync(broken, "");
-    expect((await fetchVariant(apkVariant, hash, deps)).path).toBe(good);
+  it("quarantines an invalid CI binary before falling back", async () => {
+    const broken = seedCi("");
+    expect((await fetchVariant(apkVariant, hash, deps)).path).toBeNull();
     expect(existsSync(broken)).toBe(false);
   });
   it("requires a valid repository and both numeric provenance fields before downloading", async () => {
@@ -517,15 +570,16 @@ describe("binary lookup and publication", () => {
   );
   it("only reaps owned repack directories after their process exits", () => {
     mkdirSync(deps.cacheDir!);
-    const make = (suffix: string, pid?: number) => {
+    const make = (suffix: string, pid: number, owned: boolean) => {
       const path = join(deps.cacheDir!, `repack-${suffix.padStart(36, "0")}`);
       mkdirSync(path);
-      if (pid) writeFileSync(join(path, "owner.pid"), String(pid));
+      if (owned) writeFileSync(join(path, ".streamyfin-cache-entry"), "");
+      writeFileSync(join(path, "owner.pid"), String(pid));
       return path;
     };
-    const current = make("1", process.pid),
-      dead = make("2", 2147483647),
-      foreign = make("3");
+    const current = make("1", process.pid, true),
+      dead = make("2", 2147483647, true),
+      foreign = make("3", 2147483647, false);
     prune(deps);
     expect([current, dead, foreign].map((p) => existsSync(p))).toEqual([
       true,
