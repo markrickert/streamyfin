@@ -36,6 +36,19 @@ const setupAndroidHome = (rootDir: string, versions: string[]): string => {
   return androidHome;
 };
 
+const repackApk: RunProcess = (command, args) => {
+  if (command === "bun") {
+    writeFileSync(args[3], "apk");
+    return { status: 0, stdout: "", stderr: "" };
+  }
+  return { status: 0, stdout: SENTINEL_SENTRY_DSN, stderr: "" };
+};
+
+const selectedBuildTools = (run: jest.MockedFunction<RunProcess>) =>
+  run.mock.calls.flatMap(([command, args]) =>
+    command === "bun" ? [args[2]] : [],
+  );
+
 describe("repackVariant", () => {
   let tempDir: string;
 
@@ -77,7 +90,7 @@ describe("repackVariant", () => {
       options: RunOptions;
     }> = [];
 
-    const makeRun = (): RunProcess => (command, args, options) => {
+    const run: RunProcess = (command, args, options) => {
       calls.push({ command, args, options });
       if (command === "bun") {
         writeFileSync(args[3], "apk-bytes");
@@ -103,7 +116,7 @@ describe("repackVariant", () => {
         projectRoot: "/repo/root",
         workingDirectory: phoneWorkDir,
       },
-      { env: { ANDROID_HOME: androidHome, PATH: "/usr/bin" }, run: makeRun() },
+      { env: { ANDROID_HOME: androidHome, PATH: "/usr/bin" }, run },
     );
 
     expect(phoneResult).toEqual({ path: phoneOut });
@@ -135,7 +148,7 @@ describe("repackVariant", () => {
         projectRoot: "/repo/root",
         workingDirectory: join(tempDir, "work-tv"),
       },
-      { env: { ANDROID_HOME: androidHome }, run: makeRun() },
+      { env: { ANDROID_HOME: androidHome }, run },
     );
 
     expect(tvResult).toEqual({ path: tvOut });
@@ -221,16 +234,7 @@ describe("repackVariant", () => {
       "36.0.0",
       "37.0.0",
     ]);
-    let selectedBuildTools: string | undefined;
-
-    const run: RunProcess = (command, args) => {
-      if (command === "bun") {
-        selectedBuildTools = args[2];
-        writeFileSync(args[3], "apk");
-        return { status: 0, stdout: "", stderr: "" };
-      }
-      return { status: 0, stdout: SENTINEL_SENTRY_DSN, stderr: "" };
-    };
+    const run = jest.fn(repackApk);
 
     const result = await repackVariant(
       {
@@ -244,7 +248,9 @@ describe("repackVariant", () => {
     );
 
     expect(result.path).not.toBeNull();
-    expect(selectedBuildTools).toBe(join(androidHome, "build-tools", "37.0.0"));
+    expect(selectedBuildTools(run)).toEqual([
+      join(androidHome, "build-tools", "37.0.0"),
+    ]);
   });
 
   it("captures stdout and stderr to repack.log and returns a miss naming the step and log on non-zero exit", async () => {
@@ -363,16 +369,7 @@ describe("repackVariant", () => {
 
   it("falls back to ANDROID_SDK_ROOT when ANDROID_HOME is unset", async () => {
     const androidSdk = setupAndroidHome(tempDir, ["36.0.0"]);
-    let selectedBuildTools: string | undefined;
-
-    const run: RunProcess = (command, args) => {
-      if (command === "bun") {
-        selectedBuildTools = args[2];
-        writeFileSync(args[3], "apk");
-        return { status: 0, stdout: "", stderr: "" };
-      }
-      return { status: 0, stdout: SENTINEL_SENTRY_DSN, stderr: "" };
-    };
+    const run = jest.fn(repackApk);
 
     const outputPath = join(tempDir, "out-sdk-root.apk");
     const result = await repackVariant(
@@ -387,7 +384,9 @@ describe("repackVariant", () => {
     );
 
     expect(result).toEqual({ path: outputPath });
-    expect(selectedBuildTools).toBe(join(androidSdk, "build-tools", "36.0.0"));
+    expect(selectedBuildTools(run)).toEqual([
+      join(androidSdk, "build-tools", "36.0.0"),
+    ]);
   });
 
   it("returns a miss when neither ANDROID_HOME nor ANDROID_SDK_ROOT has build-tools", async () => {
@@ -541,16 +540,7 @@ describe("repackVariant", () => {
     const emptyAndroidHome = join(tempDir, "empty-android-home");
     mkdirSync(emptyAndroidHome, { recursive: true });
     const androidSdkRoot = setupAndroidHome(tempDir, ["36.0.0"]);
-    let selectedBuildTools: string | undefined;
-
-    const run: RunProcess = (command, args) => {
-      if (command === "bun") {
-        selectedBuildTools = args[2];
-        writeFileSync(args[3], "apk");
-        return { status: 0, stdout: "", stderr: "" };
-      }
-      return { status: 0, stdout: SENTINEL_SENTRY_DSN, stderr: "" };
-    };
+    const run = jest.fn(repackApk);
 
     const outputPath = join(tempDir, "out-fallthrough.apk");
     const result = await repackVariant(
@@ -571,9 +561,9 @@ describe("repackVariant", () => {
     );
 
     expect(result).toEqual({ path: outputPath });
-    expect(selectedBuildTools).toBe(
+    expect(selectedBuildTools(run)).toEqual([
       join(androidSdkRoot, "build-tools", "36.0.0"),
-    );
+    ]);
   });
 
   it("returns a miss when the repacked bundle does not contain the sentinel DSN", async () => {
@@ -634,15 +624,7 @@ describe("repackVariant", () => {
     mkdirSync(join(projectRoot, "dist"), { recursive: true });
     setupAndroidHome(tempDir, ["36.0.0"]);
 
-    const calls: { command: string; args: string[] }[] = [];
-    const run: RunProcess = (command, args) => {
-      calls.push({ command, args: [...args] });
-      if (command === "bun") {
-        writeFileSync(args[3], "apk");
-        return { status: 0, stdout: "", stderr: "" };
-      }
-      return { status: 0, stdout: SENTINEL_SENTRY_DSN, stderr: "" };
-    };
+    const run = jest.fn(repackApk);
 
     const result = await repackVariant(
       {
@@ -657,7 +639,7 @@ describe("repackVariant", () => {
 
     expect(result).toEqual({ path: join(projectRoot, "dist", "out.apk") });
     // The child process receives the resolved absolute paths.
-    const repackArgs = calls.find((c) => c.command === "bun")!.args;
+    const [, repackArgs] = run.mock.calls.find(([cmd]) => cmd === "bun")!;
     expect(repackArgs[1]).toBe(join(projectRoot, "dist", "source.apk"));
     expect(repackArgs[3]).toBe(join(projectRoot, "dist", "out.apk"));
     expect(repackArgs[4]).toBe(join(projectRoot, "dist", "work"));
@@ -692,20 +674,9 @@ describe("repackVariant", () => {
   it("does not mutate process.env", async () => {
     const androidHome = setupAndroidHome(tempDir, ["36.0.0"]);
     const originalEnv = { ...process.env };
-    const originalSentry = process.env.EXPO_PUBLIC_SENTRY_DSN;
-    const originalNodeEnv = process.env.NODE_ENV;
-    const originalExpoTv = process.env.EXPO_TV;
-
-    const run: RunProcess = (command, args) => {
-      if (command === "bun") {
-        writeFileSync(args[3], "apk");
-        return { status: 0, stdout: "", stderr: "" };
-      }
-      return { status: 0, stdout: SENTINEL_SENTRY_DSN, stderr: "" };
-    };
 
     let result: Awaited<ReturnType<typeof repackVariant>>;
-    const originalAndroidHome = process.env.ANDROID_HOME;
+    const originalAndroidHome = originalEnv.ANDROID_HOME;
     process.env.ANDROID_HOME = androidHome;
     try {
       result = await repackVariant(
@@ -716,7 +687,7 @@ describe("repackVariant", () => {
           projectRoot: tempDir,
           workingDirectory: join(tempDir, "work"),
         },
-        { run },
+        { run: repackApk },
       );
     } finally {
       if (originalAndroidHome === undefined) {
@@ -727,9 +698,11 @@ describe("repackVariant", () => {
     }
 
     expect(result!).toEqual({ path: join(tempDir, "out.apk") });
-    expect(process.env.EXPO_PUBLIC_SENTRY_DSN).toBe(originalSentry);
-    expect(process.env.NODE_ENV).toBe(originalNodeEnv);
-    expect(process.env.EXPO_TV).toBe(originalExpoTv);
+    expect(process.env.EXPO_PUBLIC_SENTRY_DSN).toBe(
+      originalEnv.EXPO_PUBLIC_SENTRY_DSN,
+    );
+    expect(process.env.NODE_ENV).toBe(originalEnv.NODE_ENV);
+    expect(process.env.EXPO_TV).toBe(originalEnv.EXPO_TV);
     expect(process.env).toEqual(originalEnv);
   });
 });

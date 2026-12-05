@@ -10,12 +10,14 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { sdkRoots } from "./android-abi";
+import { within } from "./archive";
 import {
   type BinaryResult,
   childEnvironment,
   defaultRun,
+  errorMessage,
   type RunProcess,
   redact,
 } from "./process";
@@ -61,9 +63,8 @@ export const resolveLatestBuildToolsDir = (
         statSync(join(buildToolsRoot, entry)).isDirectory(),
       );
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
       errors.push(
-        `Failed to read Android build-tools at ${buildToolsRoot}: ${message}`,
+        `Failed to read Android build-tools at ${buildToolsRoot}: ${errorMessage(error)}`,
       );
       continue;
     }
@@ -108,8 +109,7 @@ const verifySentinel = (
         { cwd: opts.projectRoot, env: childEnv },
       );
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      return `Failed to inspect assets/index.android.bundle in ${opts.outputPath}: ${message}`;
+      return `Failed to inspect assets/index.android.bundle in ${opts.outputPath}: ${errorMessage(error)}`;
     }
 
     if (result.status !== 0) {
@@ -131,8 +131,7 @@ const verifySentinel = (
   try {
     contents = readFileSync(bundlePath, "utf8");
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return `Failed to read ${bundlePath}: ${message}`;
+    return `Failed to read ${bundlePath}: ${errorMessage(error)}`;
   }
 
   if (!contents.includes(SENTINEL_SENTRY_DSN)) {
@@ -164,8 +163,7 @@ const repack = async (
     const resolvedSourcePath = resolve(opts.projectRoot, opts.sourcePath);
     const resolvedOutputPath = resolve(opts.projectRoot, opts.outputPath);
     const resolvedWorkDir = resolve(opts.projectRoot, opts.workingDirectory);
-    const rel = relative(resolvedWorkDir, resolvedOutputPath);
-    if (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)) {
+    if (within(resolvedWorkDir, resolvedOutputPath)) {
       return {
         path: null,
         reason: `Cannot repack ${variant.id}: outputPath (${resolvedOutputPath}) must not resolve inside workingDirectory (${resolvedWorkDir})`,
@@ -228,7 +226,7 @@ const repack = async (
         env: childEnv,
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = errorMessage(error);
       writeRepackLog(logPath, "", redact(message, parentEnv));
       return {
         path: null,
@@ -260,21 +258,18 @@ const repack = async (
       };
     }
 
-    {
-      const sentinelError = verifySentinel(
-        { ...opts, outputPath: resolvedOutputPath },
-        childEnv,
-        run,
-      );
-      if (sentinelError) {
-        return { path: null, reason: `${sentinelError}; see ${logPath}` };
-      }
+    const sentinelError = verifySentinel(
+      { ...opts, outputPath: resolvedOutputPath },
+      childEnv,
+      run,
+    );
+    if (sentinelError) {
+      return { path: null, reason: `${sentinelError}; see ${logPath}` };
     }
 
     return { path: resolvedOutputPath };
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return { path: null, reason: `repack failed: ${message}` };
+    return { path: null, reason: `repack failed: ${errorMessage(error)}` };
   }
 };
 

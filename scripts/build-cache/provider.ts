@@ -20,7 +20,7 @@ import { deviceAbis } from "./android-abi";
 import { validateTree } from "./archive";
 import { fetchVariant, InspectionUnavailable, resolveCacheDir } from "./fetch";
 import { hashFor } from "./fingerprint";
-import { childEnvironment, defaultRun, redact } from "./process";
+import { childEnvironment, defaultRun, errorMessage, redact } from "./process";
 import { repackVariant, resolveLatestBuildToolsDir } from "./repack";
 import { VARIANTS, type Variant } from "./variants";
 
@@ -267,9 +267,7 @@ function selection(props: Props, v: Variant) {
 function miss(e: unknown) {
   console.info(
     "[build cache] " +
-      redact(e instanceof Error ? e.message : String(e), process.env)
-        .replace(/\s+/g, " ")
-        .trim(),
+      redact(errorMessage(e), process.env).replace(/\s+/g, " ").trim(),
   );
   return null;
 }

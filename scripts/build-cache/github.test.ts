@@ -20,18 +20,12 @@ const makeArtifact = (id: number): Artifact => ({
   },
 });
 
-const jsonResponse = (body: unknown, status = 200): Response =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-
 describe("github API helpers", () => {
   it("stops after one request on a short first page (fewer than 100) even when total_count is larger", async () => {
     let requests = 0;
     const fetchFn: FetchLike = async () => {
       requests += 1;
-      return jsonResponse({
+      return Response.json({
         total_count: 500,
         artifacts: Array.from({ length: 42 }, (_, i) => makeArtifact(i)),
       });
@@ -54,7 +48,7 @@ describe("github API helpers", () => {
       if (requests > 1) {
         throw new Error("Unexpected second request");
       }
-      return jsonResponse({
+      return Response.json({
         total_count: 100,
         artifacts: Array.from({ length: 100 }, (_, i) => makeArtifact(i)),
       });
@@ -71,18 +65,16 @@ describe("github API helpers", () => {
   });
 
   it("makes exactly two requests and returns 101 artifacts for 100 items, then 1 item with total_count: 101", async () => {
-    let requests = 0;
     const urls: string[] = [];
     const fetchFn: FetchLike = async (url) => {
-      requests += 1;
       urls.push(url);
-      if (requests === 1) {
-        return jsonResponse({
+      if (urls.length === 1) {
+        return Response.json({
           total_count: 101,
           artifacts: Array.from({ length: 100 }, (_, i) => makeArtifact(i)),
         });
       }
-      return jsonResponse({
+      return Response.json({
         total_count: 101,
         artifacts: [makeArtifact(100)],
       });
@@ -94,24 +86,22 @@ describe("github API helpers", () => {
       "token",
       fetchFn,
     );
-    expect(requests).toBe(2);
+    expect(urls).toHaveLength(2);
     expect(artifacts).toHaveLength(101);
     expect(urls[0]).toContain("page=1");
     expect(urls[1]).toContain("page=2");
   });
 
   it("pages twice (100, then 3) and returns all 103 SHAs for pull request commits listing", async () => {
-    let requests = 0;
     const urls: string[] = [];
     const fetchFn: FetchLike = async (url) => {
-      requests += 1;
       urls.push(url);
-      if (requests === 1) {
-        return jsonResponse(
+      if (urls.length === 1) {
+        return Response.json(
           Array.from({ length: 100 }, (_, i) => ({ sha: `commit-${i}` })),
         );
       }
-      return jsonResponse([
+      return Response.json([
         { sha: "commit-100" },
         { sha: "commit-101" },
         { sha: "commit-102" },
@@ -124,7 +114,7 @@ describe("github API helpers", () => {
       "token",
       fetchFn,
     );
-    expect(requests).toBe(2);
+    expect(urls).toHaveLength(2);
     expect(commits.size).toBe(103);
     expect(commits.has("commit-0")).toBe(true);
     expect(commits.has("commit-99")).toBe(true);

@@ -40,14 +40,15 @@ export const pickSource = (
   ctx: RunContext,
   policy: PickPolicy = "ci",
 ): Artifact | undefined => {
-  const usable = artifacts
-    .filter((a) => a.expired === false && isSameRepo(a, ctx))
-    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const usable = artifacts.filter(
+    (a) => a.expired === false && isSameRepo(a, ctx),
+  );
+  if (policy !== "local" && ctx.pullRequest) return pickRelease(usable, ctx);
 
+  usable.sort((a, b) => b.created_at.localeCompare(a.created_at));
   if (policy === "local") {
     return usable[0];
   }
-  if (ctx.pullRequest) return pickRelease(usable, ctx);
   return usable.find(
     (a) =>
       a.workflow_run.head_branch === TRUSTED_BRANCH ||

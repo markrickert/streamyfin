@@ -32,12 +32,6 @@ const itUnlessRoot = process.getuid?.() === 0 ? it.skip : it;
 
 const makeTempDir = () => mkdtempSync(join(tmpdir(), "streamyfin-cache-test-"));
 
-const jsonResponse = (body: unknown, status = 200): Response =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-
 const restorePermissions = (dir: string) => {
   if (!existsSync(dir)) return;
   chmodSync(dir, 0o755);
@@ -69,6 +63,19 @@ describe("resolveCacheDir", () => {
 
 describe("prune", () => {
   let cacheDir: string;
+  const nowMs = 1_700_000_000_000;
+  const dayMs = 24 * 60 * 60 * 1000;
+
+  const createEntry = (name: string, bytes: number, ageMs: number) => {
+    const dir = join(cacheDir, name);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, ".streamyfin-cache-entry"), "");
+    writeFileSync(join(dir, "app.apk"), Buffer.alloc(bytes, 1));
+    const ts = (nowMs - ageMs) / 1000;
+    utimesSync(dir, ts, ts);
+    utimesSync(join(dir, CACHE_ENTRY_MARKER), ts, ts);
+    return dir;
+  };
 
   beforeEach(() => {
     cacheDir = makeTempDir();
@@ -80,19 +87,6 @@ describe("prune", () => {
   });
 
   it("removes entries older than 7 days and then least-recently-accessed over budget", () => {
-    const nowMs = 1_700_000_000_000;
-    const dayMs = 24 * 60 * 60 * 1000;
-
-    const createEntry = (name: string, bytes: number, ageMs: number) => {
-      const dir = join(cacheDir, name);
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, ".streamyfin-cache-entry"), "");
-      writeFileSync(join(dir, "app.apk"), Buffer.alloc(bytes, 1));
-      const ts = (nowMs - ageMs) / 1000;
-      utimesSync(dir, ts, ts);
-      utimesSync(join(dir, CACHE_ENTRY_MARKER), ts, ts);
-    };
-
     createEntry("expired-entry", 100, 8 * dayMs);
     createEntry("older-lru", 600, 3 * dayMs);
     createEntry("newer-lru", 600, 1 * dayMs);
@@ -131,21 +125,8 @@ describe("prune", () => {
   });
 
   it("keeps entries just under 7 days and removes entries just over 7 days", () => {
-    const nowMs = 1_700_000_000_000;
-    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
-
-    const createEntry = (name: string, ageMs: number) => {
-      const dir = join(cacheDir, name);
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, ".streamyfin-cache-entry"), "");
-      writeFileSync(join(dir, "app.apk"), Buffer.alloc(100, 1));
-      const ts = (nowMs - ageMs) / 1000;
-      utimesSync(dir, ts, ts);
-      utimesSync(join(dir, CACHE_ENTRY_MARKER), ts, ts);
-    };
-
-    createEntry("just-under", sevenDaysMs - 1000);
-    createEntry("just-over", sevenDaysMs + 1000);
+    createEntry("just-under", 100, 7 * dayMs - 1000);
+    createEntry("just-over", 100, 7 * dayMs + 1000);
 
     const result = prune({
       cacheDir,
@@ -184,7 +165,6 @@ describe("prune", () => {
   });
 
   it("removes .tmp-* and .trash-* entries older than 1 hour while keeping newer ones and counting cache entries", () => {
-    const nowMs = 1_700_000_000_000;
     const hourMs = 60 * 60 * 1000;
 
     const createDir = (
@@ -221,17 +201,15 @@ describe("prune", () => {
   });
 
   it("never deletes directories the build cache did not write", () => {
-    const nowMs = 1_700_000_000_000;
-    const dayMs = 24 * 60 * 60 * 1000;
-
     // A shared STREAMYFIN_BUILD_CACHE_DIR can hold anything; none of these
     // are build-cache entries: no marker file, no streamyfin- name.
-    for (const foreign of [
+    const foreignNames = [
       "backups",
       ".tmp-foreign",
       ".trash-foreign",
       "expired-entry",
-    ]) {
+    ];
+    for (const foreign of foreignNames) {
       const dir = join(cacheDir, foreign);
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, "data.bin"), Buffer.alloc(100, 1));
@@ -252,12 +230,7 @@ describe("prune", () => {
 
     expect(result.removed).toEqual([]);
     expect(existsSync(legacy)).toBe(true);
-    for (const foreign of [
-      "backups",
-      ".tmp-foreign",
-      ".trash-foreign",
-      "expired-entry",
-    ]) {
+    for (const foreign of foreignNames) {
       expect(existsSync(join(cacheDir, foreign))).toBe(true);
     }
     expect(result.freedBytes).toBe(0);
@@ -287,7 +260,6 @@ describe("prune", () => {
   });
 
   it("enforces the default 10 GB cap when STREAMYFIN_BUILD_CACHE_MAX_GB is unset", () => {
-    const nowMs = 1_700_000_000_000;
     const sixGb = 6 * 1024 * 1024 * 1024;
 
     const createSparseEntry = (name: string, ageMs: number) => {
@@ -319,20 +291,6 @@ describe("prune", () => {
   itUnlessRoot(
     "records EACCES on a read-only entry while pruning remaining entries",
     () => {
-      const nowMs = 1_700_000_000_000;
-      const dayMs = 24 * 60 * 60 * 1000;
-
-      const createEntry = (name: string, bytes: number, ageMs: number) => {
-        const dir = join(cacheDir, name);
-        mkdirSync(dir, { recursive: true });
-        writeFileSync(join(dir, ".streamyfin-cache-entry"), "");
-        writeFileSync(join(dir, "app.apk"), Buffer.alloc(bytes, 1));
-        const ts = (nowMs - ageMs) / 1000;
-        utimesSync(dir, ts, ts);
-        utimesSync(join(dir, CACHE_ENTRY_MARKER), ts, ts);
-        return dir;
-      };
-
       const lockedPath = createEntry("locked-entry", 200, 8 * dayMs);
       createEntry("expired-ok", 300, 8 * dayMs);
       createEntry("live-entry", 400, 1 * dayMs);
@@ -495,7 +453,7 @@ describe("binary lookup and publication", () => {
   });
   it("requires a valid repository and both numeric provenance fields before downloading", async () => {
     const http = jest.fn(async () =>
-      jsonResponse({
+      Response.json({
         total_count: 1,
         artifacts: [
           { id: 1, name: artifactName(apkVariant, hash), expired: false },
@@ -531,7 +489,7 @@ describe("binary lookup and publication", () => {
     const http: FetchLike = async (url, init) => {
       requests.push([url, init]);
       if (url.includes("?name="))
-        return jsonResponse({
+        return Response.json({
           total_count: 1,
           artifacts: [
             {
@@ -592,7 +550,7 @@ describe("binary lookup and publication", () => {
     async (kind) => {
       const fetch = jest.fn(async (url: string) => {
         if (url.includes("?name="))
-          return jsonResponse({
+          return Response.json({
             total_count: 1,
             artifacts: [
               {

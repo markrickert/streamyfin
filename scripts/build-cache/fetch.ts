@@ -44,6 +44,7 @@ import { pickSource } from "./pick";
 import {
   type BinaryResult,
   defaultRun,
+  errorMessage,
   type RunProcess,
   redact,
 } from "./process";
@@ -89,9 +90,9 @@ const errorCode = (error: unknown): string | undefined => {
     typeof error === "object" &&
     error !== null &&
     "code" in error &&
-    typeof (error as { code?: unknown }).code === "string"
+    typeof error.code === "string"
   ) {
-    return (error as { code: string }).code;
+    return error.code;
   }
   return undefined;
 };
@@ -130,13 +131,10 @@ const resolveToken = (
     const gh = run("gh", ["auth", "token", "--hostname", "github.com"], {
       env,
     });
-    if (gh.status === 0 && gh.stdout.trim().length > 0) {
-      return gh.stdout.trim();
-    }
+    return gh.status === 0 ? gh.stdout.trim() || null : null;
   } catch {
     return null;
   }
-  return null;
 };
 
 const touchEntry = (entryDir: string, nowMs: number) => {
@@ -578,11 +576,7 @@ export async function fetchVariant(
     }
     throw new Error("Too many artifact redirects");
   } catch (error) {
-    const reason = redact(
-      error instanceof Error ? error.message : String(error),
-      env,
-      token ?? undefined,
-    );
+    const reason = redact(errorMessage(error), env, token ?? undefined);
     if (env.STREAMYFIN_BUILD_CACHE_DEBUG === "1" && deps.stderr)
       deps.stderr(
         redact(String((error as Error).stack), env, token ?? undefined),

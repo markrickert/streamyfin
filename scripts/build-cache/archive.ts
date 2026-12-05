@@ -81,10 +81,7 @@ export function validateTree(root: string, allowLinks: boolean) {
 }
 
 const field = (block: Buffer, start: number, length: number) =>
-  block
-    .subarray(start, start + length)
-    .toString()
-    .split("\0")[0];
+  block.toString("utf8", start, start + length).split("\0")[0];
 const octal = (value: string) => {
   if (!/^[0-7]+$/.test(value.trim()))
     throw new Error("Invalid tar numeric field");

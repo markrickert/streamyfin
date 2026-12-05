@@ -33,7 +33,7 @@ export const repoRoot = (): string => ROOT;
 
 /** Spawns a command synchronously and folds any spawn error into stderr. */
 export const defaultRun: RunProcess = (command, args, options) => {
-  const result = spawnSync(command, [...args], {
+  const result = spawnSync(command, args, {
     cwd: options.cwd,
     env: options.env as NodeJS.ProcessEnv,
     encoding: "utf8",
@@ -57,6 +57,9 @@ export const childEnvironment = (env: Record<string, string | undefined>) => {
   const { GITHUB_TOKEN, GH_TOKEN, ...child } = env;
   return child;
 };
+
+export const errorMessage = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
 
 export const redact = (
   message: string,

@@ -35,10 +35,9 @@ const props = (opts = {}) => ({
   projectRoot: root,
   runOptions: opts,
 });
-const product = (p: string) => {
+const product = (p: string, contents = "base") => {
   mkdirSync(dirname(p), { recursive: true });
-  writeFileSync(p, "base");
-  return p;
+  writeFileSync(p, contents);
 };
 const category = "android.intent.category.";
 const writeManifest = (tv = false) =>
@@ -175,10 +174,8 @@ it.each([
     );
   if (kind === "phone/TV mismatch") writeManifest(true);
   if (kind === "persisted Pods")
-    writeFileSync(
-      product(
-        join(root, "ios/Pods/Target Support Files/MpvPlayer/debug.xcconfig"),
-      ),
+    product(
+      join(root, "ios/Pods/Target Support Files/MpvPlayer/debug.xcconfig"),
       "SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) FAKE_CAST_DEVICES",
     );
   const p = {
@@ -285,9 +282,8 @@ function appleProject(tv: boolean) {
   process.env.EXPO_TV = tv ? "1" : "0";
   simulatorInfo.platform = tv ? "AppleTVSimulator" : "iPhoneSimulator";
   simulatorInfo.family = tv ? 3 : 1;
-  const pbx = product(join(root, "ios/Client.xcodeproj/project.pbxproj"));
-  writeFileSync(
-    pbx,
+  product(
+    join(root, "ios/Client.xcodeproj/project.pbxproj"),
     `// !$*UTF8*$!
 {
  archiveVersion = 1;

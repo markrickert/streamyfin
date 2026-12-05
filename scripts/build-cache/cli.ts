@@ -5,6 +5,7 @@ import {
   listArtifacts,
 } from "./github";
 import { currentBranchFromEnv, needsBuild, type RunContext } from "./pick";
+import { errorMessage } from "./process";
 import {
   artifactName,
   type Form,
@@ -60,7 +61,7 @@ const computeHash = (
   try {
     return hashFn({ os: variant.os, form: variant.form }, { env });
   } catch (error) {
-    throw new MissError(error instanceof Error ? error.message : String(error));
+    throw new MissError(errorMessage(error));
   }
 };
 
@@ -96,22 +97,18 @@ export const runCli = async (
         stdout(`${hashFn({ os, form }, { env })}\n`);
         return 0;
       }
-      case "name": {
-        if (rest.length < 1 || rest.length > 2) {
-          throw new UsageError("Usage: name <variantId> [hash]");
-        }
-        const variant = requireVariant(rest[0]);
-        const hash = rest[1] ?? computeHash(hashFn, variant, env);
-        stdout(`${artifactName(variant, hash)}\n`);
-        return 0;
-      }
+      case "name":
       case "needs-build": {
         if (rest.length < 1 || rest.length > 2) {
-          throw new UsageError("Usage: needs-build <variantId> [hash]");
+          throw new UsageError(`Usage: ${command} <variantId> [hash]`);
         }
         const variant = requireVariant(rest[0]);
         const hash = rest[1] ?? computeHash(hashFn, variant, env);
         const name = artifactName(variant, hash);
+        if (command === "name") {
+          stdout(`${name}\n`);
+          return 0;
+        }
         const token = env.GITHUB_TOKEN?.trim() ?? "";
         const repository = env.GITHUB_REPOSITORY?.trim() ?? "";
         const repositoryId = Number(env.REPOSITORY_ID);
@@ -151,9 +148,7 @@ export const runCli = async (
           stdout(needsBuild(artifacts, ctx) ? "build\n" : "skip\n");
           return 0;
         } catch (error) {
-          throw new MissError(
-            error instanceof Error ? error.message : String(error),
-          );
+          throw new MissError(errorMessage(error));
         }
       }
       default: {
@@ -181,9 +176,7 @@ if (require.main === module) {
       process.exit(code);
     })
     .catch((error) => {
-      process.stderr.write(
-        `${error instanceof Error ? error.message : String(error)}\n`,
-      );
+      process.stderr.write(`${errorMessage(error)}\n`);
       process.exit(1);
     });
 }

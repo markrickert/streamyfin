@@ -18,12 +18,6 @@ const makeHarness = (overrides: Partial<CliDeps> = {}) => {
   };
 };
 
-const jsonResponse = (body: unknown, status = 200): Response =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-
 describe("build-cache cli", () => {
   it("prints fingerprint hash and exits 0 for hash subcommand", async () => {
     const hashFor = jest.fn(() => "deadbeef");
@@ -96,10 +90,10 @@ describe("build-cache cli", () => {
 
     const skipFetch: FetchLike = async (url) => {
       if (url.includes("/pulls/42/commits")) {
-        return jsonResponse([{ sha: "pr-sha-1" }]);
+        return Response.json([{ sha: "pr-sha-1" }]);
       }
       expect(url).toContain(encodeURIComponent(name));
-      return jsonResponse({
+      return Response.json({
         total_count: 1,
         artifacts: [
           {
@@ -151,7 +145,7 @@ describe("build-cache cli", () => {
 
     const buildHarness = makeHarness({
       hashFor: () => "fp123",
-      fetch: async () => jsonResponse({ total_count: 0, artifacts: [] }),
+      fetch: async () => Response.json({ total_count: 0, artifacts: [] }),
       env: baseEnv,
     });
     expect(await runCli(["needs-build", variant.id], buildHarness.deps)).toBe(
@@ -193,7 +187,7 @@ describe("build-cache cli", () => {
       expect(url).toContain(
         encodeURIComponent(artifactName(variant, "explicit-fp")),
       );
-      return jsonResponse({ total_count: 0, artifacts: [] });
+      return Response.json({ total_count: 0, artifacts: [] });
     };
     const explicitHarness = makeHarness({
       hashFor: explicitHashFor,
@@ -214,7 +208,7 @@ describe("build-cache cli", () => {
       expect(url).toContain(
         encodeURIComponent(artifactName(variant, "computed-fp")),
       );
-      return jsonResponse({ total_count: 0, artifacts: [] });
+      return Response.json({ total_count: 0, artifacts: [] });
     };
     const omittedHarness = makeHarness({
       hashFor: omittedHashFor,
