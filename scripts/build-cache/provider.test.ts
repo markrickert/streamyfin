@@ -95,6 +95,10 @@ beforeEach(() => {
       const out = args[args.indexOf("-o") + 1];
       mkdirSync(out, { recursive: true });
       writeFileSync(join(out, "main.jsbundle"), SENTINEL_SENTRY_DSN);
+    } else if (cmd === "git") {
+      expect(args).toEqual(["remote", "-v"]);
+      expect(opts.cwd).toBe(root);
+      expect(opts.timeout).toBeGreaterThan(0);
     } else if (cmd === "gh") return { status: 1, stdout: "", stderr: "" };
     else if (cmd.endsWith("aapt2"))
       stdout = `package: name='${expo.android.package}'\n${bundle ? "" : "application-debuggable\n"}native-code: 'x86_64'`;
@@ -130,6 +134,7 @@ const lookupLines = () => [
   expect.stringMatching(/^\[build cache\] fingerprint aaaaaaaaaaaa in \d+ ms$/),
   "[build cache] checking device ABI",
   "[build cache] required ABI: x86_64",
+  "[build cache] candidate repositories: streamyfin/streamyfin",
   `[build cache] checking disk cache ${join(root, "cache")}`,
 ];
 it("reports a disk hit through the final Expo decision", async () => {
@@ -138,7 +143,7 @@ it("reports a disk hit through the final Expo decision", async () => {
   expect(output()).toEqual([
     ...lookupLines(),
     "[build cache] inspection passed (ABI x86_64)",
-    "[build cache] disk cache hit",
+    "[build cache] disk cache hit from streamyfin/streamyfin",
     "[build cache] pruning disk cache",
     "[build cache] pruned 0 entries (0 B freed, 0 skipped)",
     "[build cache] debug bundle: loads from Metro",
@@ -211,6 +216,7 @@ it("reports a GitHub hit from candidate selection through download and extractio
     "[build cache] extracting APK",
     "[build cache] extracted Streamyfin.apk, inspecting product",
     "[build cache] inspection passed (ABI x86_64)",
+    "[build cache] GitHub cache hit from streamyfin/streamyfin",
     "[build cache] pruning disk cache",
     "[build cache] pruned 0 entries (0 B freed, 0 skipped)",
     "[build cache] debug bundle: loads from Metro",
@@ -235,11 +241,13 @@ it("explains a 403 with a token that cannot read the repository", async () => {
     ),
   );
   expect(await lookup(props())).toBeNull();
-  expect(output().slice(-3)).toEqual([
-    "[build cache] GitHub 403 /repos/streamyfin/streamyfin: Resource not accessible: [redacted]",
-    `[build cache] token source: GITHUB_TOKEN env, x-ratelimit-remaining: 37, x-ratelimit-reset: ${reset}`,
-    "[build cache] building locally: Token cannot read streamyfin/streamyfin. Check fine-grained token repository access or SSO.",
-  ]);
+  expect(output()).toEqual(
+    expect.arrayContaining([
+      "[build cache] GitHub 403 /repos/streamyfin/streamyfin: Resource not accessible: [redacted]",
+      `[build cache] token source: GITHUB_TOKEN env, x-ratelimit-remaining: 37, x-ratelimit-reset: ${reset}`,
+      "[build cache] building locally: streamyfin/streamyfin: Token cannot read streamyfin/streamyfin. Check fine-grained token repository access or SSO.",
+    ]),
+  );
   expect(output().join("\n")).not.toContain(secret);
 });
 

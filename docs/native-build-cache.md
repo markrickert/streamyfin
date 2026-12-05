@@ -9,7 +9,9 @@ Run `bun run ios`, `bun run ios:tv`, `bun run android` or `bun run android:tv` a
 
 Debug clients load the working tree from Metro. Pass `--port <port>` to select the dev server port. Each Release hit repacks the current JS, assets and Expo config into a fresh copy and verifies its embedded bundle. Expo installs and launches the result. Local Release bundles use a sentinel Sentry DSN.
 
-The provider checks disk before GitHub. By default it trusts artifacts produced from branches in `streamyfin/streamyfin`. To trust your fork, set `STREAMYFIN_BUILD_CACHE_REPO=<owner>/<repo>`. Remote lookup uses `GITHUB_TOKEN` or the credentials from `gh auth login`. Set `STREAMYFIN_BUILD_CACHE_DIR` to use an isolated cache. Previously downloaded CI artifacts work offline.
+The provider checks disk before GitHub. It checks the `streamyfin/streamyfin` cache first, followed by the caches for GitHub repositories in this checkout’s remotes. It checks `origin` first among remotes, then the rest by remote name. Previously downloaded CI artifacts work offline.
+
+On a disk miss, the provider searches upstream CI first. If upstream has no usable build or the request fails, it checks each remote with GitHub and searches its CI only if it is a direct fork of `streamyfin/streamyfin`. The first compatible build wins. Remote lookup uses `GITHUB_TOKEN` or the credentials from `gh auth login`. To restrict both disk and GitHub lookup to one repository, set the optional `STREAMYFIN_BUILD_CACHE_REPO=<owner>/<repo>` override. Set `STREAMYFIN_BUILD_CACHE_DIR` to use an isolated cache.
 
 CI publishes arm64 simulator builds and universal Android Debug APKs for 90 days. The universal Android Release APKs double as the sideload downloads and expire after seven days. After expiry, including on ARM devices, Expo compiles locally when disk has no compatible base. Intel Macs build simulator apps locally. Pass `--no-build-cache` to request a clean local Apple simulator build. Android checks the actual APK against the selected device's primary ABI. Pass `--device <serial>` to select one of several attached devices. `--all-arch` requires a local build covering the configured architecture set.
 
@@ -35,7 +37,7 @@ A cold cache without a credential ends like this:
 
 ```text
 [build cache] disk cache miss
-[build cache] skipping GitHub example/project (token source: none)
+[build cache] skipping GitHub streamyfin/streamyfin, example/project (token source: none)
 [build cache] building locally: No GitHub token (token source: none). Run gh auth login or set GITHUB_TOKEN.
 ```
 
@@ -44,5 +46,5 @@ A cold cache without a credential ends like this:
 | 401 | Refresh the invalid or expired credential named under `token source`. |
 | 403 or 429 with a rate limit | Wait until the reset time shown in your local time zone, or authenticate with an available quota. |
 | 403 with a token and repository access denied | Check fine-grained token repository access, Actions read permission and organization SSO. |
-| 404 | Check the owner and repository in `STREAMYFIN_BUILD_CACHE_REPO` and that the artifact still exists. |
-| Expired artifact, wrong repository or no match | Run CI in the configured repository for the same variant and fingerprint. Local lookup accepts any same-repository branch up to expiry. The trusted branch/PR filter and early rebuild window apply to CI. |
+| 404 | Check access to the repository named in the output and that the artifact still exists. |
+| Expired artifact, wrong repository or no match | Run CI upstream or in a detected fork for the same variant and fingerprint. With an override, run CI in the selected repository. Local lookup accepts any same-repository branch up to expiry. The trusted branch/PR filter and early rebuild window apply to CI. |

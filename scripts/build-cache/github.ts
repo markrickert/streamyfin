@@ -69,7 +69,7 @@ export async function httpError(
     hint = "Token invalid or expired. Refresh the credential.";
   } else if (status === 404) {
     hint =
-      "Repository or artifact not found. Check STREAMYFIN_BUILD_CACHE_REPO.";
+      "Repository or artifact not found. Check repository access and that the artifact still exists.";
   }
   if (source === "none") hint += ` ${LOGIN_HINT}`;
   return new GitHubHttpError(

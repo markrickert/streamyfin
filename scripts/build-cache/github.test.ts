@@ -150,7 +150,7 @@ describe("github API helpers", () => {
     await expect(
       listArtifacts("owner/repo", "test-artifact", "token", fetchFn),
     ).rejects.toThrow(
-      "Repository or artifact not found. Check STREAMYFIN_BUILD_CACHE_REPO.",
+      "Repository or artifact not found. Check repository access and that the artifact still exists.",
     );
 
     await expect(

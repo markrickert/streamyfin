@@ -12,6 +12,7 @@ import fs, {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import JSZip from "jszip";
 import {
   CACHE_ENTRY_MARKER,
   MAX_DOWNLOAD_BYTES,
@@ -338,10 +339,10 @@ describe("binary lookup and publication", () => {
     };
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
-  const seedCi = (abis: string) => {
+  const seedCi = (abis: string, namespace = "streamyfin_streamyfin") => {
     const entry = join(
       deps.cacheDir!,
-      `streamyfin_streamyfin--${artifactName(apkVariant, hash)}`,
+      `${namespace}--${artifactName(apkVariant, hash)}`,
     );
     mkdirSync(entry, { recursive: true });
     writeFileSync(join(entry, ".streamyfin-cache-entry"), "");
@@ -349,6 +350,183 @@ describe("binary lookup and publication", () => {
     writeFileSync(apk, abis);
     return apk;
   };
+  describe("checkout repositories", () => {
+    const upstream = "streamyfin/streamyfin";
+    const fork = "contributor/client";
+    const empty = () => Response.json({ total_count: 0, artifacts: [] });
+    const metadata = (id: number) =>
+      Response.json({
+        id,
+        fork: true,
+        parent: { full_name: "Streamyfin/Streamyfin" },
+      });
+    const listing = (id: number) =>
+      Response.json({
+        total_count: 1,
+        artifacts: [
+          {
+            id: 7,
+            name: artifactName(apkVariant, hash),
+            expired: false,
+            created_at: "2026-01-01",
+            workflow_run: { id: 42, repository_id: id, head_repository_id: id },
+          },
+        ],
+      });
+    const download = async () =>
+      new Response(
+        await new JSZip()
+          .file("app.apk", "x86_64")
+          .generateAsync({ type: "arraybuffer" }),
+      );
+    const http = jest.fn<ReturnType<FetchLike>, Parameters<FetchLike>>();
+    const run = jest.fn((cmd: string) => ({
+      status: cmd === "git" ? 0 : 1,
+      stderr: "",
+      stdout:
+        cmd === "git"
+          ? [
+              "zulu https://github.com/example/last.git (fetch)",
+              "alpha ssh://git@github.com/example/second (fetch)",
+              "alias https://github.com/Contributor/Client (fetch)",
+              "mirror https://github.com.example.com/example/ignored.git (fetch)",
+              "origin git@github.com:contributor/client.git (fetch)",
+              "origin git@github.com:contributor/client.git (push)",
+              "upstream https://github.com/Streamyfin/Streamyfin (fetch)",
+            ].join("\n")
+          : "",
+    }));
+    const log = jest.fn();
+    const paths = () => http.mock.calls.map(([url]) => new URL(url).pathname);
+    beforeEach(() => {
+      http.mockReset();
+      run.mockClear();
+      log.mockClear();
+      Object.assign(deps, {
+        fetch: http,
+        run,
+        log,
+        env: { GITHUB_TOKEN: "credential" },
+      });
+    });
+    it("uses an upstream hit without looking up any fork", async () => {
+      http
+        .mockResolvedValueOnce(metadata(1))
+        .mockResolvedValueOnce(listing(1))
+        .mockResolvedValueOnce(await download());
+      expect((await fetchVariant(apkVariant, hash, deps)).path).toContain(
+        "streamyfin_streamyfin--",
+      );
+      expect(paths()).toEqual([
+        `/repos/${upstream}`,
+        `/repos/${upstream}/actions/artifacts`,
+        `/repos/${upstream}/actions/artifacts/7/zip`,
+      ]);
+      expect(log).toHaveBeenCalledWith(
+        `[build cache] GitHub cache hit from ${upstream}`,
+      );
+    });
+    it.each(["miss", "403"])(
+      "uses the origin fork after an upstream %s",
+      async (outcome) => {
+        http
+          .mockResolvedValueOnce(metadata(1))
+          .mockResolvedValueOnce(
+            outcome === "miss"
+              ? empty()
+              : Response.json({ message: "Forbidden" }, { status: 403 }),
+          )
+          .mockResolvedValueOnce(metadata(2))
+          .mockResolvedValueOnce(listing(2))
+          .mockResolvedValueOnce(await download());
+        expect((await fetchVariant(apkVariant, hash, deps)).path).toContain(
+          "contributor_client--",
+        );
+        expect(paths()).toEqual([
+          `/repos/${upstream}`,
+          `/repos/${upstream}/actions/artifacts`,
+          `/repos/${fork}`,
+          `/repos/${fork}/actions/artifacts`,
+          `/repos/${fork}/actions/artifacts/7/zip`,
+        ]);
+        for (const [, init] of http.mock.calls)
+          expect(init?.headers).toMatchObject({
+            Authorization: "Bearer credential",
+          });
+        expect(log).toHaveBeenCalledWith(
+          `[build cache] detected fork ${fork} (remote origin)`,
+        );
+        if (outcome === "403")
+          expect(log).toHaveBeenCalledWith(
+            expect.stringContaining(
+              "Check fine-grained token repository access or SSO.",
+            ),
+          );
+      },
+    );
+    it("checks SSH and HTTPS remotes in order, skipping unrelated repos and failed lookups", async () => {
+      http
+        .mockResolvedValueOnce(metadata(1))
+        .mockResolvedValueOnce(empty())
+        .mockResolvedValueOnce(
+          Response.json({
+            id: 2,
+            fork: true,
+            parent: { full_name: "example/unrelated" },
+          }),
+        )
+        .mockResolvedValueOnce(Response.json({}, { status: 404 }))
+        .mockResolvedValueOnce(metadata(4))
+        .mockResolvedValueOnce(empty());
+      const result = await fetchVariant(apkVariant, hash, deps);
+      expect(paths()).toEqual([
+        `/repos/${upstream}`,
+        `/repos/${upstream}/actions/artifacts`,
+        `/repos/${fork}`,
+        "/repos/example/second",
+        "/repos/example/last",
+        "/repos/example/last/actions/artifacts",
+      ]);
+      expect(result.reason).toMatch(
+        /streamyfin\/streamyfin.*No matching.*contributor\/client.*not a fork.*example\/second.*lookup failed.*example\/last.*No matching/i,
+      );
+      expect(log).toHaveBeenCalledWith(
+        expect.stringMatching(/mirror.*not GitHub/i),
+      );
+      expect(log).toHaveBeenCalledWith(
+        expect.stringMatching(
+          /candidate repositories: streamyfin\/streamyfin, contributor\/client, example\/second, example\/last/,
+        ),
+      );
+    });
+    it("uses the origin disk namespace offline before requesting credentials", async () => {
+      deps.env = {};
+      const saved = seedCi("x86_64", "contributor_client");
+      expect((await fetchVariant(apkVariant, hash, deps)).path).toBe(saved);
+      expect(run.mock.calls.map(([cmd]) => cmd)).toEqual(["git"]);
+      expect(http).not.toHaveBeenCalled();
+      expect(log).toHaveBeenCalledWith(
+        `[build cache] disk cache hit from ${fork}`,
+      );
+    });
+    it("replaces both the disk and GitHub candidate lists with the override", async () => {
+      seedCi("x86_64");
+      seedCi("x86_64", "contributor_client");
+      deps.env!.STREAMYFIN_BUILD_CACHE_REPO = "Custom/Only";
+      http
+        .mockResolvedValueOnce(Response.json({ id: 3 }))
+        .mockResolvedValueOnce(empty());
+      expect((await fetchVariant(apkVariant, hash, deps)).path).toBeNull();
+      expect(paths()).toEqual([
+        "/repos/custom/only",
+        "/repos/custom/only/actions/artifacts",
+      ]);
+      expect(run).not.toHaveBeenCalled();
+      expect(log).toHaveBeenCalledWith(
+        "[build cache] candidate repositories: custom/only",
+      );
+    });
+  });
   it.each(["distinct", "reused"])(
     "misses when a replacement has a %s directory identity and lacks the reader lease",
     async (identity) => {
@@ -562,7 +740,7 @@ describe("binary lookup and publication", () => {
       log: (line) => lines.push(line),
     });
     expect(result.reason).toBe(
-      "Token invalid or expired. Refresh the credential.",
+      "streamyfin/streamyfin: Token invalid or expired. Refresh the credential.",
     );
     expect(lines).toContain(
       "[build cache] checking GitHub streamyfin/streamyfin (token source: gh auth token)",

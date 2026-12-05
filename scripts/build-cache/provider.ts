@@ -282,6 +282,7 @@ function selection(props: Props, v: Variant) {
       `CI simulator builds require arm64 (host: ${required.join(", ")}).`,
     );
   return {
+    projectRoot: props.projectRoot,
     cacheDir: resolveCacheDir(),
     required,
     inspect: (path: string) => inspectProduct(path, v, props.projectRoot),

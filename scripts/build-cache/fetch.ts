@@ -28,6 +28,7 @@ import {
   CACHE_ENTRY_MARKER,
   CACHE_TTL_MS,
   DEFAULT_MAX_CACHE_GB,
+  DEFAULT_REPO,
   DOWNLOAD_TIMEOUT_MS,
   MAX_DOWNLOAD_BYTES,
   MAX_REDIRECTS,
@@ -51,6 +52,7 @@ import {
   errorMessage,
   type RunProcess,
   redact,
+  repoRoot,
 } from "./process";
 import {
   cacheLogger,
@@ -58,11 +60,10 @@ import {
   formatBytes,
   type Report,
 } from "./report";
+import { type RepositoryCandidate, repositoryCandidates } from "./repositories";
 import { artifactName, type Variant } from "./variants";
 
 export type { FetchLike } from "./github";
-
-const DEFAULT_REPO = "streamyfin/streamyfin";
 
 const BYTES_PER_GB = 1024 * 1024 * 1024;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
@@ -76,6 +77,7 @@ export interface FetchDeps {
   homedir?: () => string;
   now?: () => number;
   platform?: () => NodeJS.Platform;
+  projectRoot?: string;
   repositoryId?: number;
   inspect: (path: string) => string[];
   required: string[];
@@ -392,28 +394,6 @@ const ownerAlive = (pid: number) => {
   }
 };
 
-function namespace(variant: Variant, hash: string, deps: FetchDeps) {
-  const repo = (
-    (deps.env ?? process.env).STREAMYFIN_BUILD_CACHE_REPO?.trim() ||
-    DEFAULT_REPO
-  ).toLowerCase();
-  if (
-    !/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?\/[a-z0-9._-]{1,100}$/.test(repo) ||
-    /\/(?:\.|\.\.)$/.test(repo)
-  )
-    throw new Error(
-      "Invalid build cache repository. Set STREAMYFIN_BUILD_CACHE_REPO to owner/repo.",
-    );
-  if (!/^[0-9a-f]{40}$/.test(hash)) throw new Error("Invalid fingerprint");
-  const cache = resolveCacheDir(deps);
-  const prefix = `${repo.replace("/", "_")}--`;
-  return {
-    repo,
-    cache,
-    ci: join(cache, prefix + artifactName(variant, hash)),
-  };
-}
-
 function slices(path: string, variant: Variant, deps: FetchDeps) {
   if (variant.kind === "app") validateTree(path, variant.config === "debug");
   else if (!lstatSync(path).isFile() || lstatSync(path).nlink !== 1)
@@ -536,38 +516,111 @@ export async function fetchVariant(
   deps: FetchDeps,
 ): Promise<BinaryResult> {
   const env = deps.env ?? process.env;
-  let token: string | null = null;
-  let hint = "Check the cache directory and fingerprint.";
-  let report = cacheLogger(deps.log, env);
+  const run = deps.run ?? defaultRun;
+  const report = cacheLogger(deps.log, env);
   try {
-    const { repo, cache, ci } = namespace(variant, hash, deps);
+    if (!/^[0-9a-f]{40}$/.test(hash)) throw new Error("Invalid fingerprint");
+    const cache = resolveCacheDir(deps);
+    const name = artifactName(variant, hash);
+    const candidates = repositoryCandidates(
+      env,
+      run,
+      deps.projectRoot ?? repoRoot(),
+      report,
+    ).map((candidate) => ({
+      ...candidate,
+      ci: join(cache, `${candidate.repo.replace("/", "_")}--${name}`),
+    }));
+    const names = candidates.map((candidate) => candidate.repo).join(", ");
+    report(`candidate repositories: ${names}`);
     report(`checking disk cache ${cache}`);
     mkdirSync(cache, { recursive: true });
-    const path = cached(ci, variant, deps, report);
-    if (path) {
-      report("disk cache hit");
-      pruneBestEffort(deps, report);
-      return { path };
+    // A previously inspected download must remain usable without GitHub.
+    for (const { repo, ci } of candidates) {
+      const path = cached(ci, variant, deps, report);
+      if (path) {
+        report(`disk cache hit from ${repo}`);
+        pruneBestEffort(deps, report);
+        return { path };
+      }
     }
     report("disk cache miss");
-    const credential = resolveToken(env, deps.run ?? defaultRun);
-    const { source } = credential;
-    token = credential.token;
-    report = cacheLogger(deps.log, env, token ?? undefined);
+    const { token, source } = resolveToken(env, run);
     if (!token) {
-      report(`skipping GitHub ${repo} (token source: none)`);
-      hint = LOGIN_HINT;
-      throw new Error("No GitHub token (token source: none).");
+      report(`skipping GitHub ${names} (token source: none)`);
+      return {
+        path: null,
+        reason: `No GitHub token (token source: none). ${LOGIN_HINT}`,
+      };
     }
+    const remoteReport = cacheLogger(deps.log, env, token);
+    const outcomes: string[] = [];
+    for (const candidate of candidates) {
+      const result = await fetchRepository(
+        candidate,
+        variant,
+        name,
+        deps,
+        token,
+        source,
+        remoteReport,
+      );
+      if (result.path !== null) return result;
+      const outcome = `${candidate.repo}: ${result.reason}`;
+      remoteReport(outcome);
+      outcomes.push(outcome);
+    }
+    return { path: null, reason: outcomes.join(" ") };
+  } catch (error) {
+    return {
+      path: null,
+      reason: failureReason(
+        error,
+        "Check the cache directory and fingerprint.",
+        deps,
+        report,
+      ),
+    };
+  }
+}
+
+async function fetchRepository(
+  { repo, remote, ci }: RepositoryCandidate & { ci: string },
+  variant: Variant,
+  name: string,
+  deps: FetchDeps,
+  token: string,
+  source: TokenSource,
+  report: Report,
+): Promise<BinaryResult> {
+  let hint = "Check the connection to GitHub and retry.";
+  let verifyingFork = Boolean(remote);
+  try {
     report(`checking GitHub ${repo} (token source: ${source})`);
-    hint = "Check the connection to GitHub and retry.";
     const http = deps.fetch ?? fetch;
     const api = `https://api.github.com/repos/${repo}`;
-    const repositoryId =
-      deps.repositoryId ??
-      (await githubJson<{ id: number }>(api, token, http, source)).id;
+    let repositoryId = deps.repositoryId;
+    if (remote || repositoryId === undefined) {
+      const metadata = await githubJson<{
+        id: number;
+        fork?: boolean;
+        parent?: { full_name: string };
+      }>(api, token, http, source);
+      if (remote) {
+        if (
+          metadata.fork !== true ||
+          metadata.parent?.full_name?.toLowerCase() !== DEFAULT_REPO
+        )
+          return {
+            path: null,
+            reason: `skipping remote ${remote}: not a fork of ${DEFAULT_REPO}`,
+          };
+        report(`detected fork ${repo} (remote ${remote})`);
+        verifyingFork = false;
+      }
+      repositoryId = metadata.id;
+    }
     report("searching GitHub for matching artifacts");
-    const name = artifactName(variant, hash);
     const picked = pickSource(
       await listArtifacts(repo, name, token, http, source),
       { repositoryId },
@@ -578,11 +631,11 @@ export async function fetchVariant(
     if (!picked || !Number.isSafeInteger(picked.id)) {
       hint =
         "Run CI for this fingerprint and retry after it publishes the artifact.";
-      throw new Error(
-        picked
-          ? `Invalid artifact ID for ${name}.`
-          : `No matching GitHub artifact for ${name}.`,
-      );
+      if (!picked) {
+        report(`No artifact matched ${name}. ${hint}`);
+        return { path: null, reason: "No matching GitHub artifact." };
+      }
+      throw new Error(`Invalid artifact ID for ${name}.`);
     }
     report(
       `picked ${picked.name} (run ${picked.workflow_run.id}, created ${picked.created_at}, ${picked.size_in_bytes === undefined ? "unknown size" : formatBytes(picked.size_in_bytes)})`,
@@ -619,7 +672,7 @@ export async function fetchVariant(
             : "Artifact download rejected: empty response.",
         );
       }
-      const temp = mkdtempSync(join(cache, ".tmp-download-"));
+      const temp = mkdtempSync(join(dirname(ci), ".tmp-download-"));
       try {
         writeFileSync(join(temp, CACHE_ENTRY_MARKER), "");
         writeFileSync(join(temp, `.pid-${process.pid}`), "");
@@ -645,6 +698,7 @@ export async function fetchVariant(
         hint = "Check the inspection tools, device ABI and CI binary.";
         const path = publish(ci, product, variant, deps, report);
         if (!path) throw new Error("No compatible cached artifact");
+        report(`GitHub cache hit from ${repo}`);
         pruneBestEffort(deps, report);
         return { path };
       } finally {
@@ -653,20 +707,35 @@ export async function fetchVariant(
     }
     throw new Error("Too many artifact redirects");
   } catch (error) {
-    if (error instanceof GitHubHttpError) {
-      report(error.summary);
-      report(error.details);
-    }
-    const detail = errorMessage(error);
-    const reason = redact(
-      error instanceof GitHubHttpError ? error.hint : `${detail} ${hint}`,
-      env,
-      token ?? undefined,
-    );
-    if (env.STREAMYFIN_BUILD_CACHE_DEBUG === "1" && deps.stderr)
-      deps.stderr(
-        redact(String((error as Error).stack), env, token ?? undefined),
-      );
-    return { path: null, reason };
+    const reason = failureReason(error, hint, deps, report, token);
+    return {
+      path: null,
+      reason: verifyingFork
+        ? `skipping remote ${remote}: lookup failed. ${reason}`
+        : reason,
+    };
   }
+}
+
+function failureReason(
+  error: unknown,
+  hint: string,
+  deps: FetchDeps,
+  report: Report,
+  token?: string,
+) {
+  const env = deps.env ?? process.env;
+  if (error instanceof GitHubHttpError) {
+    report(error.summary);
+    report(error.details);
+  }
+  const detail = errorMessage(error);
+  const reason = redact(
+    error instanceof GitHubHttpError ? error.hint : `${detail} ${hint}`,
+    env,
+    token,
+  );
+  if (env.STREAMYFIN_BUILD_CACHE_DEBUG === "1" && deps.stderr)
+    deps.stderr(redact(String((error as Error).stack), env, token));
+  return reason.replace(/\s+/g, " ").trim();
 }
