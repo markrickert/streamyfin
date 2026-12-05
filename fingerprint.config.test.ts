@@ -29,27 +29,9 @@ describe("fingerprint.config.js", () => {
   });
 
   it("hashes the build workflow, which sets native build options", () => {
-    // The ABIs and the Xcode version live there, out of the project's sight.
+    // The Xcode and Java versions live there, out of the project's sight.
     expect(hashed.has(".github/workflows/build-apps.yml")).toBe(true);
   });
-
-  it.each(["android", "android_tv"])(
-    "excludes iOS-only sources from the %s CI fingerprint",
-    (output) => {
-      const workflow = readFileSync(
-        path.join(__dirname, ".github/workflows/build-apps.yml"),
-        "utf8",
-      );
-      const command = workflow
-        .split("\n")
-        .find((line) => line.trim().endsWith(`; ${output}=$HASH`));
-
-      expect(command).toContain("--ignore-path 'scripts/ios/**/*'");
-      // targets/ holds iOS and tvOS extension sources only; hashing them would
-      // stop an Android binary from being reused for a Swift-only change.
-      expect(command).toContain("--ignore-path 'targets/**/*'");
-    },
-  );
 
   it("hashes every file the Expo config points to", () => {
     // @expo/fingerprint hashes the adaptive icon's foreground and background
@@ -121,4 +103,27 @@ describe("fingerprint.config.js", () => {
       expect(hashed).toContain(file);
     }
   });
+});
+
+it("includes the native recipes and excludes the local provider implementation", () => {
+  expect(hashed).toContain("scripts/build-cache/build-native-variant.sh");
+  expect(hashed).toContain("scripts/build-cache/variants.ts");
+  expect(hashed).not.toContain("scripts/build-cache/provider.ts");
+});
+
+it("preserves the effective Google services config when GOOGLE_SERVICES_JSON is set", () => {
+  const previous = process.env.GOOGLE_SERVICES_JSON;
+  try {
+    process.env.GOOGLE_SERVICES_JSON = "alternative.json";
+    const { expo } = require("./app.json");
+    const config = require("./app.config").default({
+      config: structuredClone(expo),
+    });
+    expect(config.android.googleServicesFile).toBe(
+      expo.android.googleServicesFile,
+    );
+  } finally {
+    if (previous === undefined) delete process.env.GOOGLE_SERVICES_JSON;
+    else process.env.GOOGLE_SERVICES_JSON = previous;
+  }
 });

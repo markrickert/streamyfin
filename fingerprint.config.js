@@ -18,7 +18,7 @@
 //   sorted JSON, while the order decides what each mod sees. app.config.ts
 //   adds plugins of its own, in an order of its own.
 // - The build workflow, which sets native build options the project does not:
-//   the Android ABIs, the Xcode and Java versions. A repack re-uploads the
+//   the Xcode and Java versions. A repack re-uploads the
 //   binary it started from, so without this a changed option would never
 //   reach the artifacts.
 const { existsSync, readFileSync, statSync } = require("node:fs");
@@ -50,6 +50,14 @@ const configFiles = () => {
 module.exports = {
   sourceSkips: ["ExpoConfigExtraSection"],
   extraSources: [
+    ...[
+      "scripts/build-cache/build-native-variant.sh",
+      "scripts/build-cache/variants.ts",
+    ].map((filePath) => ({
+      type: "file",
+      filePath,
+      reasons: ["Native simulator and APK build recipes"],
+    })),
     {
       type: "dir",
       filePath: "targets",

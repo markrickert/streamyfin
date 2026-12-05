@@ -802,3 +802,123 @@ describe("linting.yml", () => {
     ).toEqual([]);
   });
 });
+
+describe("local build-cache producers", () => {
+  const workflow = readWorkflow("build-apps.yml");
+  const fingerprint = workflow.slice(
+    workflow.indexOf("  fingerprint:"),
+    workflow.indexOf("  repack-android-phone:"),
+  );
+  const lookup = fingerprint.slice(
+    fingerprint.indexOf("      - name: Check local"),
+    fingerprint.indexOf("      - name: 🔎 Find"),
+  );
+  const producers = workflow.slice(workflow.indexOf("  build-ios-phone-sim:"));
+  const forkGate =
+    "github.event.pull_request.head.repo.full_name == github.repository";
+  it("checks all six artifacts on scheduled and same-repo builds and rebuilds on lookup failure or full_build", () => {
+    expect(fingerprint).toContain("pull-requests: read");
+    expect(lookup).toContain(forkGate);
+    expect(lookup).toContain("github.event_name != 'merge_group'");
+    expect(lookup).not.toContain("schedule");
+    expect(lookup).toContain('[[ "$hash" =~ ^[0-9a-f]{40}$ ]] || return 1');
+    expect(lookup).toContain('if [[ "$FORCE" != true ]]');
+    expect(lookup).toContain(
+      'needs-build "$variant" "$hash") || decision=build',
+    );
+    expect(lookup.match(/^ +check (ios|android)_/gm)).toHaveLength(6);
+  });
+  it("requires an explicit build decision for each sibling and keeps cache producers out of fork and merge queue runs", () => {
+    const jobs = producers.split(/^ {2}(?=build-)/m).slice(1);
+    expect(jobs).toHaveLength(4);
+    for (const job of jobs) {
+      expect(job).toContain("needs.fingerprint.result == 'success'");
+      expect(job).toContain(forkGate);
+      expect(job).toContain("github.event_name != 'merge_group'");
+      expect(job).toContain("persist-credentials: false");
+      expect(job).not.toContain("secrets.");
+      const keys = [
+        ...job.matchAll(
+          /^ {8}if: needs.fingerprint.outputs.(\w+) == 'build'$/gm,
+        ),
+      ].map((m) => m[1]);
+      for (const key of new Set(keys)) {
+        expect(keys.filter((k) => k === key)).toHaveLength(2);
+        expect(lookup).toContain(`check ${key} `);
+      }
+      expect(new Set(keys).size).toBe(job.startsWith("build-ios") ? 2 : 1);
+      expect(job).toContain(
+        "runs-on: " +
+          (job.startsWith("build-ios") ? "xcode-27" : "ubuntu-26.04"),
+      );
+    }
+    expect(workflow).not.toContain(
+      "ORG_GRADLE_PROJECT_reactNativeArchitectures",
+    );
+  });
+  it.each([false, true])(
+    "writes independent decisions with full_build=%s",
+    (force) => {
+      const dir = mkdtempSync(join(tmpdir(), "cache-decisions-"));
+      const output = join(dir, "outputs");
+      try {
+        const script = runOf(
+          workflow,
+          "Check local build-cache artifacts",
+        ).replace(/\$\{\{ steps\.hash\.outputs\.\w+ \}\}/g, "a".repeat(40));
+        const lookup = `bun() {
+        case "$3" in
+          ios-phone-debug-simulator-unsigned) echo build ;;
+          android-phone-debug-device-debugkey) return 1 ;;
+          *) echo skip ;;
+        esac
+      }`;
+        const run = spawnSync("bash", ["-ec", `${lookup}\n${script}`], {
+          env: { ...process.env, FORCE: String(force), GITHUB_OUTPUT: output },
+        });
+        expect(run.status).toBe(0);
+        const fresh = force ? "build" : "skip";
+        expect(readFileSync(output, "utf8").trim().split("\n")).toEqual([
+          "ios_phone_debug=build",
+          `ios_phone_release=${fresh}`,
+          `ios_tv_debug=${fresh}`,
+          `ios_tv_release=${fresh}`,
+          "android_phone_debug=build",
+          `android_tv_debug=${fresh}`,
+        ]);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
+  it("lists universal Release downloads and excludes cache artifacts from all five sideload links", () => {
+    const comment = readWorkflow("artifact-comment.yml");
+    const patterns = [...comment.matchAll(/artifactPattern: \/(.+?)\/i/g)].map(
+      (m) => new RegExp(m[1], "i"),
+    );
+    const names = [
+      "android-phone-apk",
+      "android-tv-apk",
+      "ios-phone-ipa",
+      "ios-phone-unsigned-ipa",
+      "ios-tv-unsigned-ipa",
+    ];
+    expect(patterns).toHaveLength(5);
+    for (const [idx, name] of names.entries()) {
+      for (const suffix of [`fp-${"b".repeat(40)}`, "03-12-2026_12-00-00"]) {
+        expect(
+          patterns.filter((p) => p.test(`streamyfin-${name}-${suffix}`)),
+        ).toEqual([patterns[idx]]);
+        expect(
+          patterns.some((p) => p.test(`streamyfin-cache-${name}-${suffix}`)),
+        ).toBe(false);
+      }
+    }
+    for (const block of comment.split("listWorkflowRunArtifacts({").slice(1)) {
+      expect(block.slice(0, block.indexOf("});"))).toContain("per_page: 100");
+      expect(block.split("allArtifacts.push(")[1].split(";")[0]).toContain(
+        "!artifact.name.startsWith('streamyfin-cache-')",
+      );
+    }
+  });
+});

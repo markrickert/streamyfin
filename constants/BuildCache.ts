@@ -1,0 +1,11 @@
+export const MAX_DOWNLOAD_BYTES = 1024 ** 3;
+export const MAX_EXPANDED_BYTES = 2 * MAX_DOWNLOAD_BYTES;
+export const DOWNLOAD_TIMEOUT_MS = 5 * 60 * 1000;
+export const MAX_ARCHIVE_MEMBERS = 100_000;
+export const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export const DEFAULT_MAX_CACHE_GB = 10;
+export const REBUILD_BEFORE_EXPIRY_MS = 14 * 24 * 60 * 60 * 1000;
+export const MAX_PROCESS_BUFFER_BYTES = 128 * 1024 * 1024;
+export const MAX_REDIRECTS = 5;
+export const MAX_PAX_HEADER_BYTES = 1024 * 1024;
+export const TEMP_ENTRY_TTL_MS = 60 * 60 * 1000;

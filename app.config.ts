@@ -102,5 +102,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   return {
     ...(Object.keys(androidConfig).length > 0 && { android: androidConfig }),
     ...config,
+    buildCacheProvider: { plugin: "./scripts/build-cache/provider.ts" },
   } as ExpoConfig;
 };

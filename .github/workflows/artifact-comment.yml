@@ -308,11 +308,12 @@ jobs:
                   Object.values(buildStatuses).some(status => status.conclusion === 'success')) {
                 try {
                   const { data: artifacts } = await github.rest.actions.listWorkflowRunArtifacts({
+                    per_page: 100,
                     owner: context.repo.owner,
                     repo: context.repo.repo,
                     run_id: latestAppsRun.id
                   });
-                  allArtifacts.push(...artifacts.artifacts);
+                  allArtifacts.push(...artifacts.artifacts.filter(artifact => !artifact.name.startsWith('streamyfin-cache-')));
                 } catch (error) {
                   console.log(`Failed to get apps artifacts for run ${latestAppsRun.id}:`, error.message);
                 }
@@ -332,11 +333,12 @@ jobs:
                 if (latestAndroidRun.conclusion === 'success') {
                   try {
                     const { data: artifacts } = await github.rest.actions.listWorkflowRunArtifacts({
+                      per_page: 100,
                       owner: context.repo.owner,
                       repo: context.repo.repo,
                       run_id: latestAndroidRun.id
                     });
-                    allArtifacts.push(...artifacts.artifacts);
+                    allArtifacts.push(...artifacts.artifacts.filter(artifact => !artifact.name.startsWith('streamyfin-cache-')));
                   } catch (error) {
                     console.log(`Failed to get Android artifacts for run ${latestAndroidRun.id}:`, error.message);
                   }
@@ -356,11 +358,12 @@ jobs:
                 if (latestIOSRun.conclusion === 'success') {
                   try {
                     const { data: artifacts } = await github.rest.actions.listWorkflowRunArtifacts({
+                      per_page: 100,
                       owner: context.repo.owner,
                       repo: context.repo.repo,
                       run_id: latestIOSRun.id
                     });
-                    allArtifacts.push(...artifacts.artifacts);
+                    allArtifacts.push(...artifacts.artifacts.filter(artifact => !artifact.name.startsWith('streamyfin-cache-')));
                   } catch (error) {
                     console.log(`Failed to get iOS artifacts for run ${latestIOSRun.id}:`, error.message);
                   }
@@ -431,11 +434,11 @@ jobs:
 
             // Process each expected build target individually
             const buildTargets = [
-              { name: 'Android Phone', platform: '🤖', device: '📱 Phone', statusKey: 'Android Phone', artifactPattern: /android.*phone/i },
-              { name: 'Android TV', platform: '🤖', device: '📺 TV', statusKey: 'Android TV', artifactPattern: /android.*tv/i },
-              { name: 'iOS', platform: '🍎', device: '📱 Phone', statusKey: 'iOS', artifactPattern: /^(?!.*unsigned).*ios.*phone.*ipa/i },
-              { name: 'iOS Unsigned', platform: '🍎', device: '📱 Phone Unsigned', statusKey: 'iOS Unsigned', artifactPattern: /ios.*phone.*unsigned/i },
-              { name: 'tvOS Unsigned', platform: '🍎', device: '📺 TV Unsigned', statusKey: 'tvOS Unsigned', artifactPattern: /ios.*tv.*unsigned/i }
+              { name: 'Android Phone', platform: '🤖', device: '📱 Phone', statusKey: 'Android Phone', artifactPattern: /^streamyfin-android-phone-apk-(?:fp-[0-9a-f]{40}|\d{2}-\d{2}-\d{4}_\d{2}-\d{2}-\d{2})$/i },
+              { name: 'Android TV', platform: '🤖', device: '📺 TV', statusKey: 'Android TV', artifactPattern: /^streamyfin-android-tv-apk-(?:fp-[0-9a-f]{40}|\d{2}-\d{2}-\d{4}_\d{2}-\d{2}-\d{2})$/i },
+              { name: 'iOS', platform: '🍎', device: '📱 Phone', statusKey: 'iOS', artifactPattern: /^streamyfin-ios-phone-ipa-(?:fp-[0-9a-f]{40}|\d{2}-\d{2}-\d{4}_\d{2}-\d{2}-\d{2})$/i },
+              { name: 'iOS Unsigned', platform: '🍎', device: '📱 Phone Unsigned', statusKey: 'iOS Unsigned', artifactPattern: /^streamyfin-ios-phone-unsigned-ipa-(?:fp-[0-9a-f]{40}|\d{2}-\d{2}-\d{4}_\d{2}-\d{2}-\d{2})$/i },
+              { name: 'tvOS Unsigned', platform: '🍎', device: '📺 TV Unsigned', statusKey: 'tvOS Unsigned', artifactPattern: /^streamyfin-ios-tv-unsigned-ipa-(?:fp-[0-9a-f]{40}|\d{2}-\d{2}-\d{4}_\d{2}-\d{2}-\d{2})$/i }
             ];
 
             for (const target of buildTargets) {
@@ -511,14 +514,13 @@ jobs:
             // to expect before downloads are ready.
             commentBody += `<details>\n`;
             commentBody += `<summary>📦 Build details &amp; device compatibility</summary>\n\n`;
-            commentBody += `These CI builds are trimmed for size and speed. What that means for installing them:\n\n`;
             commentBody += `| Artifact | Architectures | Installs on |\n`;
             commentBody += `|---|---|---|\n`;
-            commentBody += `| 🤖 Android Phone APK | \`arm64-v8a\` | Every 64-bit Android phone (all since ~2017). **Not** an x86_64 emulator or a 32-bit device. |\n`;
-            commentBody += `| 📺 Android TV APK | \`arm64-v8a\` + \`armeabi-v7a\` | Modern boxes **and** older / cheap 32-bit Android TV sticks. No x86_64. |\n`;
+            commentBody += `| 🤖 Android Phone APK | \`arm64-v8a\`, \`armeabi-v7a\`, \`x86_64\` | ARM devices and x86_64 emulators |\n`;
+            commentBody += `| 📺 Android TV APK | \`arm64-v8a\`, \`armeabi-v7a\`, \`x86_64\` | ARM devices and x86_64 emulators |\n`;
             commentBody += `| 🍎 iOS / tvOS IPA | \`arm64\` | iPhone / Apple TV (all current devices). |\n\n`;
-            commentBody += `**Why no x86_64?** That slice only runs on Android emulators / Chromebooks, never a real phone or TV box — dropping it shrinks the APK and speeds up the build. Local \`bun run android\` is unaffected (it still builds x86_64 from \`app.json\`).\n\n`;
-            commentBody += `**Runners:** Android on \`ubuntu-26.04\`; iOS / tvOS on Apple Silicon (\`xcode-27\`, macOS 27 with Xcode 27). The size/speed win comes from the ABI trim above, not the runner.\n`;
+            commentBody += `Both universal APKs include all three architectures in a single download.\n\n`;
+            commentBody += `**Runners:** Android on \`ubuntu-26.04\`; iOS / tvOS on Apple Silicon (\`xcode-27\`, macOS 27 with Xcode 27).\n`;
             commentBody += `</details>\n\n`;
 
             // Installation instructions only matter once something is downloadable.
