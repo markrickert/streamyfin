@@ -637,6 +637,7 @@ const MobilePage: React.FC = () => {
 
                 <View className='p-4 border border-neutral-800 rounded-xl bg-neutral-900 w-full'>
                   <BottomSheetTextInput
+                    keyboardAppearance='dark'
                     multiline
                     maxLength={254}
                     style={{ color: "white" }}

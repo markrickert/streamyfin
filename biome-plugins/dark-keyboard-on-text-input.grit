@@ -1,0 +1,11 @@
+language js
+
+or {
+  `<TextInput $_ />`,
+  `<TextInput $_>$_</TextInput>`,
+  `<BottomSheetTextInput $_ />`,
+  `<BottomSheetTextInput $_>$_</BottomSheetTextInput>`
+} as $input where {
+  not $input <: contains `keyboardAppearance`,
+  register_diagnostic(span=$input, message="Set keyboardAppearance='dark' on every text input. Streamyfin is dark only, and iOS otherwise shows a light keyboard when the trait is unspecified.", severity="error")
+}

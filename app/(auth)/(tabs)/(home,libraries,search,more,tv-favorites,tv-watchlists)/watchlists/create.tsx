@@ -87,6 +87,7 @@ export default function CreateWatchlistScreen() {
             {t("watchlists.name_label")} *
           </Text>
           <TextInput
+            keyboardAppearance='dark'
             value={name}
             onChangeText={setName}
             placeholder={t("watchlists.name_placeholder")}
@@ -102,6 +103,7 @@ export default function CreateWatchlistScreen() {
             {t("watchlists.description_label")}
           </Text>
           <TextInput
+            keyboardAppearance='dark'
             value={description}
             onChangeText={setDescription}
             placeholder={t("watchlists.description_placeholder")}

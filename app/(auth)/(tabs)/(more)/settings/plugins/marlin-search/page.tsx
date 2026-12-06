@@ -115,6 +115,7 @@ export default function MarlinSearchPage() {
             disabledByAdmin={marlinUrlLocked}
           >
             <TextInput
+              keyboardAppearance='dark'
               editable={!marlinUrlLocked && settings.searchEngine === "Marlin"}
               className='text-white text-right flex-1'
               placeholder={t(

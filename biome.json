@@ -91,6 +91,10 @@
         {
           "path": "./biome-plugins/no-hand-built-image-url.grit",
           "includes": ["**", "!utils/jellyfin/image/**"]
+        },
+        {
+          "path": "./biome-plugins/dark-keyboard-on-text-input.grit",
+          "includes": ["{app,components}/**"]
         }
       ]
     },

@@ -137,6 +137,7 @@ const TVPasswordInput: React.FC<{
         ]}
       >
         <TextInput
+          keyboardAppearance='dark'
           ref={inputRef}
           value={value}
           onChangeText={onChangeText}

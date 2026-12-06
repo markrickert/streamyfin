@@ -161,6 +161,7 @@ export default function StreamystatsPage() {
             disabledByAdmin={isUrlLocked}
           >
             <TextInput
+              keyboardAppearance='dark'
               editable={!isUrlLocked}
               className='text-white text-right flex-1'
               placeholder={t(

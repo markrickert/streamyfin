@@ -131,6 +131,7 @@ export const PasswordEntryModal: React.FC<PasswordEntryModalProps> = ({
               {t("login.password_placeholder")}
             </Text>
             <BottomSheetTextInput
+              keyboardAppearance='dark'
               value={password}
               onChangeText={(text) => {
                 setPassword(text);

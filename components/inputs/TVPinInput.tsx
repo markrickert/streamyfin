@@ -93,6 +93,7 @@ const TVPinInputComponent = React.forwardRef<TVPinInputRef, TVPinInputProps>(
             </Text>
           )}
           <TextInput
+            keyboardAppearance='dark'
             ref={inputRef}
             value={value}
             onChangeText={handleChangeText}

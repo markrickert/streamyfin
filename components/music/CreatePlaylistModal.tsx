@@ -116,6 +116,7 @@ export const CreatePlaylistModal: React.FC<Props> = ({
           {t("music.playlists.playlist_name")}
         </Text>
         <BottomSheetTextInput
+          keyboardAppearance='dark'
           placeholder={t("music.playlists.enter_name")}
           placeholderTextColor='#737373'
           value={name}

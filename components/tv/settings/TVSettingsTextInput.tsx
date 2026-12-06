@@ -89,6 +89,7 @@ export const TVSettingsTextInput: React.FC<TVSettingsTextInputProps> = ({
           </Text>
         )}
         <TextInput
+          keyboardAppearance='dark'
           ref={inputRef}
           value={value}
           placeholder={placeholder}

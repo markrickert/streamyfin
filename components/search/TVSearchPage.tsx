@@ -274,6 +274,7 @@ export const TVSearchPage: React.FC<TVSearchPageProps> = ({
             }}
           >
             <TextInput
+              keyboardAppearance='dark'
               style={{
                 minHeight: 56,
                 width: "100%",

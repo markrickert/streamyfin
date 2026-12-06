@@ -78,6 +78,7 @@ export function Input(props: InputProps) {
           style={{ marginRight: iconMarginRight }}
         />
         <TextInput
+          keyboardAppearance='dark'
           ref={inputRef}
           allowFontScaling={false}
           placeholderTextColor='#666'
@@ -140,6 +141,7 @@ export function Input(props: InputProps) {
   // Mobile version unchanged
   return (
     <TextInput
+      keyboardAppearance='dark'
       ref={inputRef}
       className={`p-4 rounded-xl bg-neutral-900 ${extraClassName}`}
       allowFontScaling={false}

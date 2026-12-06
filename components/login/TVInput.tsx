@@ -71,6 +71,7 @@ export const TVInput: React.FC<TVInputProps> = ({
         }}
       >
         <TextInput
+          keyboardAppearance='dark'
           ref={inputRef}
           placeholder={displayPlaceholder}
           placeholderTextColor='rgba(255,255,255,0.35)'
