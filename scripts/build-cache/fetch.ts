@@ -192,10 +192,8 @@ const holdLease = (lease: string) => {
   heldLeases.add(lease);
 };
 
-const identity = (path: string) => {
-  const stat = lstatSync(path);
-  return `${stat.dev}:${stat.ino}`;
-};
+const statIdentity = (stat: Stats) => `${stat.dev}:${stat.ino}`;
+const identity = (path: string) => statIdentity(lstatSync(path));
 const liveLease = (name: string) =>
   name.startsWith(".pid-") && ownerAlive(Number(name.slice(5)));
 const liveRetirement = (name: string) =>
@@ -253,17 +251,19 @@ const removePruneEntry = (
  */
 export const prune = (deps: Partial<FetchDeps> = {}): PruneResult => {
   const cacheDir = resolveCacheDir(deps);
-  if (!existsSync(cacheDir)) {
-    return { removed: [], remainingBytes: 0, freedBytes: 0, skipped: [] };
-  }
+  const empty = (): PruneResult => ({
+    removed: [],
+    remainingBytes: 0,
+    freedBytes: 0,
+    skipped: [],
+  });
+  if (!existsSync(cacheDir)) return empty();
 
   let topLevelDirents: Dirent[];
   try {
     topLevelDirents = readdirSync(cacheDir, { withFileTypes: true });
   } catch (error) {
-    if (errorCode(error) === "ENOENT") {
-      return { removed: [], remainingBytes: 0, freedBytes: 0, skipped: [] };
-    }
+    if (errorCode(error) === "ENOENT") return empty();
     throw error;
   }
 
@@ -318,7 +318,7 @@ export const prune = (deps: Partial<FetchDeps> = {}): PruneResult => {
             removePruneEntry(
               entryPath,
               entryName,
-              `${stat.dev}:${stat.ino}`,
+              statIdentity(stat),
               removed,
               skipped,
             ) === "removed"
@@ -341,7 +341,7 @@ export const prune = (deps: Partial<FetchDeps> = {}): PruneResult => {
     entries.push({
       name: entryName,
       path: entryPath,
-      identity: `${stat.dev}:${stat.ino}`,
+      identity: statIdentity(stat),
       lastUsedMs,
       size,
     });
@@ -404,8 +404,11 @@ const ownerAlive = (pid: number) => {
 
 function slices(path: string, variant: Variant, deps: FetchDeps) {
   if (variant.kind === "app") validateTree(path, true);
-  else if (!lstatSync(path).isFile() || lstatSync(path).nlink !== 1)
-    throw new Error("Expected a regular APK");
+  else {
+    const stat = lstatSync(path);
+    if (!stat.isFile() || stat.nlink !== 1)
+      throw new Error("Expected a regular APK");
+  }
   const actual = [...new Set(deps.inspect(path))].sort();
   if (!actual.length || actual.some((abi) => !/^[a-zA-Z0-9_-]+$/.test(abi)))
     throw new Error("Invalid binary architecture");
