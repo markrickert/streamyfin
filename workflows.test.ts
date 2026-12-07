@@ -955,10 +955,10 @@ describe("local build-cache producers", () => {
       const dir = mkdtempSync(join(tmpdir(), "cache-decisions-"));
       const output = join(dir, "outputs");
       try {
-        const script = runOf(
-          workflow,
-          "Check local build-cache artifacts",
-        ).replace(/\$\{\{ steps\.hash\.outputs\.\w+ \}\}/g, "a".repeat(40));
+        const script = runOf(workflow, "Check local build-cache artifacts");
+        // Step outputs reach the script through env, never inline.
+        expect(script).not.toContain("${{");
+        const hash = "a".repeat(40);
         const lookup = `bun() {
         case "$3" in
           ios-phone-debug-simulator-unsigned) echo build ;;
@@ -967,7 +967,15 @@ describe("local build-cache producers", () => {
         esac
       }`;
         const run = spawnSync("bash", ["-ec", `${lookup}\n${script}`], {
-          env: { ...process.env, FORCE: String(force), GITHUB_OUTPUT: output },
+          env: {
+            ...process.env,
+            FORCE: String(force),
+            GITHUB_OUTPUT: output,
+            IOS: hash,
+            TV: hash,
+            ANDROID: hash,
+            ANDROID_TV: hash,
+          },
         });
         expect(run.status).toBe(0);
         const fresh = force ? "build" : "skip";
