@@ -806,23 +806,4 @@ describe("binary lookup and publication", () => {
       expect(readdirSync(deps.cacheDir!)).toEqual([]);
     },
   );
-  it("only reaps owned repack directories after their process exits", () => {
-    mkdirSync(deps.cacheDir!);
-    const make = (suffix: string, pid: number, owned: boolean) => {
-      const path = join(deps.cacheDir!, `repack-${suffix.padStart(36, "0")}`);
-      mkdirSync(path);
-      if (owned) writeFileSync(join(path, ".streamyfin-cache-entry"), "");
-      writeFileSync(join(path, "owner.pid"), String(pid));
-      return path;
-    };
-    const current = make("1", process.pid, true),
-      dead = make("2", 2147483647, true),
-      foreign = make("3", 2147483647, false);
-    prune(deps);
-    expect([current, dead, foreign].map((p) => existsSync(p))).toEqual([
-      true,
-      false,
-      true,
-    ]);
-  });
 });

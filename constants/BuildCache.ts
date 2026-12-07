@@ -13,8 +13,6 @@ export const DEFAULT_MAX_CACHE_GB = 10;
 export const DEFAULT_REPO = "streamyfin/streamyfin";
 // Local remote discovery must not stall the build.
 export const GIT_REMOTE_TIMEOUT_MS = 2_000;
-// A stalled repack tool must let the lookup return a miss so Expo builds locally.
-export const REPACK_TIMEOUT_MS = 10 * 60 * 1000;
 export const REBUILD_BEFORE_EXPIRY_MS = 14 * 24 * 60 * 60 * 1000;
 export const MAX_PROCESS_BUFFER_BYTES = 128 * 1024 * 1024;
 export const MAX_REDIRECTS = 5;

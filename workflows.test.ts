@@ -890,7 +890,7 @@ describe("local build-cache producers", () => {
       /^ {6}can_sign: \$\{\{ steps\.\w+\.outputs\.can_sign \}\}$/m,
     );
   });
-  it("checks all six artifacts on scheduled and same-repo builds and rebuilds on lookup failure or full_build", () => {
+  it("checks all four artifacts on scheduled and same-repo builds and rebuilds on lookup failure or full_build", () => {
     expect(fingerprint).toContain("pull-requests: read");
     expect(lookup).toContain(forkGate);
     expect(lookup).toContain("github.event_name != 'merge_group'");
@@ -900,7 +900,7 @@ describe("local build-cache producers", () => {
     expect(lookup).toContain(
       'needs-build "$variant" "$hash") || decision=build',
     );
-    expect(lookup.match(/^ +check (ios|android)_/gm)).toHaveLength(6);
+    expect(lookup.match(/^ +check (ios|android)_/gm)).toHaveLength(4);
   });
   it("requires an explicit build decision for each sibling and keeps cache producers out of fork and merge queue runs", () => {
     const jobs = producers.split(/^ {2}(?=build-)/m).slice(1);
@@ -920,7 +920,7 @@ describe("local build-cache producers", () => {
         expect(keys.filter((k) => k === key)).toHaveLength(2);
         expect(lookup).toContain(`check ${key} `);
       }
-      expect(new Set(keys).size).toBe(job.startsWith("build-ios") ? 2 : 1);
+      expect(new Set(keys).size).toBe(1);
       if (job.startsWith("build-android"))
         expect(new Set(keys)).toEqual(
           new Set([job.match(/^build-([\w-]+):/)![1].replaceAll("-", "_")]),
@@ -958,9 +958,7 @@ describe("local build-cache producers", () => {
         const fresh = force ? "build" : "skip";
         expect(readFileSync(output, "utf8").trim().split("\n")).toEqual([
           "ios_phone_debug=build",
-          `ios_phone_release=${fresh}`,
           `ios_tv_debug=${fresh}`,
-          `ios_tv_release=${fresh}`,
           "android_phone_debug=build",
           `android_tv_debug=${fresh}`,
         ]);
@@ -969,7 +967,7 @@ describe("local build-cache producers", () => {
       }
     },
   );
-  it("publishes all five Release rows and the newest trusted development downloads when one lookup fails", async () => {
+  it("publishes the development rows and the newest trusted development downloads when one lookup fails", async () => {
     const hashes = {
       "ios-phone": "a".repeat(40),
       "ios-tv": "b".repeat(40),
@@ -1025,7 +1023,7 @@ describe("local build-cache producers", () => {
         size_in_bytes: 1048576,
       };
       const newer = { ...artifact, created_at: "2026-12-03T00:00:00Z" };
-      if (name.includes("ios-tv-release")) {
+      if (name.includes("ios-tv-debug")) {
         return [{ ...newer, workflow_run: undefined }];
       }
       return [
@@ -1102,13 +1100,10 @@ describe("local build-cache producers", () => {
       "🏗️ Full build compiles the native app. ♻️ Repack reuses an earlier native build.",
     );
     expect(body).toContain(
-      "<details>\n<summary>Development builds (simulator and Debug)</summary>",
+      "<details>\n<summary>Development builds (Debug)</summary>",
     );
-    const cacheVariants = VARIANTS.filter(
-      (v) => v.os === "ios" || v.config === "debug",
-    );
-    expect(paginate).toHaveBeenCalledTimes(cacheVariants.length);
-    for (const variant of cacheVariants) {
+    expect(paginate).toHaveBeenCalledTimes(VARIANTS.length);
+    for (const variant of VARIANTS) {
       const hash = hashes[`${variant.os}-${variant.form}`];
       expect(paginate).toHaveBeenCalledWith(
         listArtifactsForRepo,
@@ -1123,7 +1118,7 @@ describe("local build-cache producers", () => {
       "| iOS Phone | Debug | iOS simulator app | `aaaaaaaaaaaa` | [📥 Download app](https://github.com/org/app/actions/runs/10/artifacts/42) (1.0 MB) |",
     );
     expect(body).toContain(
-      "| tvOS | Release | iOS simulator app | `bbbbbbbbbbbb` | not available |",
+      "| tvOS | Debug | iOS simulator app | `bbbbbbbbbbbb` | not available |",
     );
     expect(body).toContain(
       "| Android Phone | Debug | Android Debug APK | `cccccccccccc` | not available |",

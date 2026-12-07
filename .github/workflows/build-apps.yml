@@ -53,9 +53,7 @@ jobs:
     outputs:
       can_sign: ${{ steps.signing.outputs.can_sign }}
       ios_phone_debug: ${{ steps.cache.outputs.ios_phone_debug }}
-      ios_phone_release: ${{ steps.cache.outputs.ios_phone_release }}
       ios_tv_debug: ${{ steps.cache.outputs.ios_tv_debug }}
-      ios_tv_release: ${{ steps.cache.outputs.ios_tv_release }}
       android_phone_debug: ${{ steps.cache.outputs.android_phone_debug }}
       android_tv_debug: ${{ steps.cache.outputs.android_tv_debug }}
       ios_hash: ${{ steps.hash.outputs.ios }}
@@ -135,9 +133,7 @@ jobs:
             echo "$key=$decision" >> "$GITHUB_OUTPUT"
           }
           check ios_phone_debug ios-phone-debug-simulator-unsigned "${{ steps.hash.outputs.ios }}"
-          check ios_phone_release ios-phone-release-simulator-unsigned "${{ steps.hash.outputs.ios }}"
           check ios_tv_debug ios-tv-debug-simulator-unsigned "${{ steps.hash.outputs.tv }}"
-          check ios_tv_release ios-tv-release-simulator-unsigned "${{ steps.hash.outputs.tv }}"
           check android_phone_debug android-phone-debug-device-debugkey "${{ steps.hash.outputs.android }}"
           check android_tv_debug android-tv-debug-device-debugkey "${{ steps.hash.outputs.android_tv }}"
 
@@ -950,7 +946,7 @@ jobs:
 
   build-ios-phone-sim:
     needs: fingerprint
-    if: ${{ needs.fingerprint.result == 'success' && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.fingerprint.outputs.ios_hash != '' && (needs.fingerprint.outputs.ios_phone_debug == 'build' || needs.fingerprint.outputs.ios_phone_release == 'build') }}
+    if: ${{ needs.fingerprint.result == 'success' && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.fingerprint.outputs.ios_hash != '' && needs.fingerprint.outputs.ios_phone_debug == 'build' }}
     runs-on: xcode-27
     permissions:
       contents: read
@@ -994,25 +990,10 @@ jobs:
           retention-days: 90
           if-no-files-found: error
           overwrite: true
-      - name: Build release artifact
-        id: release
-        if: needs.fingerprint.outputs.ios_phone_release == 'build'
-        env:
-          VARIANT: ios-phone-release-simulator-unsigned
-        run: bash scripts/build-cache/build-native-variant.sh
-      - name: Upload release artifact
-        if: needs.fingerprint.outputs.ios_phone_release == 'build'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ steps.release.outputs.name }}
-          path: ${{ steps.release.outputs.artifact_path }}
-          retention-days: 90
-          if-no-files-found: error
-          overwrite: true
 
   build-ios-tv-sim:
     needs: fingerprint
-    if: ${{ needs.fingerprint.result == 'success' && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.fingerprint.outputs.tv_hash != '' && (needs.fingerprint.outputs.ios_tv_debug == 'build' || needs.fingerprint.outputs.ios_tv_release == 'build') }}
+    if: ${{ needs.fingerprint.result == 'success' && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.fingerprint.outputs.tv_hash != '' && needs.fingerprint.outputs.ios_tv_debug == 'build' }}
     runs-on: xcode-27
     permissions:
       contents: read
@@ -1053,21 +1034,6 @@ jobs:
         with:
           name: ${{ steps.debug.outputs.name }}
           path: ${{ steps.debug.outputs.artifact_path }}
-          retention-days: 90
-          if-no-files-found: error
-          overwrite: true
-      - name: Build release artifact
-        id: release
-        if: needs.fingerprint.outputs.ios_tv_release == 'build'
-        env:
-          VARIANT: ios-tv-release-simulator-unsigned
-        run: bash scripts/build-cache/build-native-variant.sh
-      - name: Upload release artifact
-        if: needs.fingerprint.outputs.ios_tv_release == 'build'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ steps.release.outputs.name }}
-          path: ${{ steps.release.outputs.artifact_path }}
           retention-days: 90
           if-no-files-found: error
           overwrite: true

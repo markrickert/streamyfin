@@ -1,8 +1,13 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { ADB_PROBE_TIMEOUT_MS } from "../../constants/BuildCache";
-import { childEnvironment, defaultRun, type RunProcess } from "./process";
+import {
+  childEnvironment,
+  defaultRun,
+  errorMessage,
+  type RunProcess,
+} from "./process";
 
 export const sdkRoots = (env: Record<string, string | undefined>) => {
   const configured = [env.ANDROID_HOME, env.ANDROID_SDK_ROOT].filter(
@@ -17,6 +22,49 @@ export const sdkRoots = (env: Record<string, string | undefined>) => {
             ? join(env.LOCALAPPDATA ?? homedir(), "Android/Sdk")
             : join(homedir(), "Android/Sdk"),
       ];
+};
+
+export const resolveLatestBuildToolsDir = (
+  env: Record<string, string | undefined>,
+): { ok: true; dir: string } | { ok: false; reason: string } => {
+  const candidates = sdkRoots(env);
+  const errors: string[] = [];
+  for (const androidHome of new Set(candidates)) {
+    const buildToolsRoot = join(androidHome, "build-tools");
+    if (!existsSync(buildToolsRoot)) {
+      errors.push(
+        `No Android build-tools directory found at ${buildToolsRoot}`,
+      );
+      continue;
+    }
+
+    let versions: string[];
+    try {
+      versions = readdirSync(buildToolsRoot).filter((entry) =>
+        statSync(join(buildToolsRoot, entry)).isDirectory(),
+      );
+    } catch (error) {
+      errors.push(
+        `Failed to read Android build-tools at ${buildToolsRoot}: ${errorMessage(error)}`,
+      );
+      continue;
+    }
+
+    if (versions.length === 0) {
+      errors.push(
+        `No Android build-tools versions found under ${buildToolsRoot}`,
+      );
+      continue;
+    }
+
+    versions.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    return {
+      ok: true,
+      dir: join(buildToolsRoot, versions[versions.length - 1]),
+    };
+  }
+
+  return { ok: false, reason: errors.join("; ") };
 };
 
 export function deviceAbis(
