@@ -610,6 +610,10 @@ jobs:
       - name: 🔄 Refresh PR build comment
         uses: ./.github/actions/refresh-pr-comment
 
+  # IOS_RUNNER (a repository variable holding a JSON runner label or array)
+  # overrides the macOS runner of every iOS job. A fork with its own Mac sets
+  # it to ["self-hosted", "xcode-27"], because a bare label only reaches
+  # GitHub-hosted runners. Unset, jobs run on `xcode-27`.
   build-ios-phone:
     needs: [fingerprint, repack-ios-phone]
     # always() keeps a skipped repack job from skipping this required check,
@@ -617,7 +621,7 @@ jobs:
     # be repacked or the repack job did not succeed.
     # A fork without EXPO_TOKEN cannot run the signed build.
     if: ${{ always() && !cancelled() && !contains(github.event.head_commit.message, '[skip ci]') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.fingerprint.outputs.can_sign == 'true' && (needs.fingerprint.outputs.ios_phone_source == '' || needs.repack-ios-phone.result != 'success') }}
-    runs-on: xcode-27
+    runs-on: ${{ fromJSON(vars.IOS_RUNNER || '"xcode-27"') }}
     name: 🍎 Build iOS IPA (Phone)
     permissions:
       contents: read
@@ -758,7 +762,7 @@ jobs:
     # which would count as a pass. The full build runs when no earlier IPA can
     # be repacked or the repack job did not succeed.
     if: ${{ always() && !cancelled() && !contains(github.event.head_commit.message, '[skip ci]') && (needs.fingerprint.outputs.ios_phone_unsigned_source == '' || needs.repack-ios-phone-unsigned.result != 'success') }}
-    runs-on: xcode-27
+    runs-on: ${{ fromJSON(vars.IOS_RUNNER || '"xcode-27"') }}
     name: 🍎 Build iOS IPA (Phone - Unsigned)
     permissions:
       contents: read
@@ -889,7 +893,7 @@ jobs:
     # be repacked or the repack job did not succeed.
     needs: [fingerprint, repack-ios-tv-unsigned]
     if: ${{ always() && !cancelled() && !contains(github.event.head_commit.message, '[skip ci]') && (needs.fingerprint.outputs.ios_tv_unsigned_source == '' || needs.repack-ios-tv-unsigned.result != 'success') }}
-    runs-on: xcode-27
+    runs-on: ${{ fromJSON(vars.IOS_RUNNER || '"xcode-27"') }}
     name: 🍎 Build tvOS IPA (Unsigned)
     permissions:
       contents: read
@@ -951,7 +955,7 @@ jobs:
   build-ios-phone-sim:
     needs: fingerprint
     if: ${{ needs.fingerprint.result == 'success' && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.fingerprint.outputs.ios_hash != '' && needs.fingerprint.outputs.ios_phone_debug == 'build' }}
-    runs-on: xcode-27
+    runs-on: ${{ fromJSON(vars.IOS_RUNNER || '"xcode-27"') }}
     permissions:
       contents: read
       actions: write # dispatch artifact-comment.yml to refresh the PR comment
@@ -1002,7 +1006,7 @@ jobs:
   build-ios-tv-sim:
     needs: fingerprint
     if: ${{ needs.fingerprint.result == 'success' && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.fingerprint.outputs.tv_hash != '' && needs.fingerprint.outputs.ios_tv_debug == 'build' }}
-    runs-on: xcode-27
+    runs-on: ${{ fromJSON(vars.IOS_RUNNER || '"xcode-27"') }}
     permissions:
       contents: read
       actions: write # dispatch artifact-comment.yml to refresh the PR comment

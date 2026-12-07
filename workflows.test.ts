@@ -942,7 +942,9 @@ describe("local build-cache producers", () => {
         );
       expect(job).toContain(
         "runs-on: " +
-          (job.startsWith("build-ios") ? "xcode-27" : "ubuntu-26.04"),
+          (job.startsWith("build-ios")
+            ? `\${{ fromJSON(vars.IOS_RUNNER || '"xcode-27"') }}`
+            : "ubuntu-26.04"),
       );
     }
     expect(workflow).not.toContain(
