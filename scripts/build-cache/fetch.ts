@@ -181,6 +181,17 @@ const directorySize = (dir: string): number => {
   return total;
 };
 
+// A lease names its owner by PID. One left behind pins its entry while a later
+// process reuses that PID, so a process releases its leases when it exits.
+const heldLeases = new Set<string>();
+const holdLease = (lease: string) => {
+  if (!heldLeases.size)
+    process.once("exit", () => {
+      for (const held of heldLeases) rmSync(held, { force: true });
+    });
+  heldLeases.add(lease);
+};
+
 const identity = (path: string) => {
   const stat = lstatSync(path);
   return `${stat.dev}:${stat.ino}`;
@@ -292,6 +303,10 @@ export const prune = (deps: Partial<FetchDeps> = {}): PruneResult => {
       if (!existsSync(marker)) continue;
       const temporary =
         entryName.startsWith(".tmp-") || entryName.startsWith(".trash-");
+      // A crash leaves its lease behind; the owner is gone, so drop it.
+      for (const name of readdirSync(entryPath))
+        if (name.startsWith(".pid-") && !liveLease(name))
+          rmSync(join(entryPath, name), { force: true });
       if (readdirSync(entryPath).some(liveLease)) {
         if (!temporary) unremovableBytes += directorySize(entryPath);
         continue;
@@ -440,6 +455,7 @@ function cached(
   try {
     const lease = join(dir, `.pid-${process.pid}`);
     writeFileSync(lease, "");
+    holdLease(lease);
     if (
       readdirSync(dir).some(liveRetirement) ||
       identity(dir) !== original ||
