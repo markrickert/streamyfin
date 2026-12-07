@@ -40,11 +40,6 @@ build_ios_simulator() {
   workspace="${workspaces[0]}"
   scheme=$(basename "$workspace" .xcworkspace)
   derived="$RUNNER_TEMP/native-$v_form/DerivedData"
-  extra_args=()
-  if [ "$xc_config" = "Release" ]; then
-    # Simulator Release builds need no Apple cert or provisioning profile.
-    extra_args+=(CODE_SIGNING_ALLOWED=NO)
-  fi
 
   # Compile only the host arm64 slice: the x86_64 half of a universal
   # simulator build doubles compile time and no CI consumer is Intel.
@@ -56,7 +51,6 @@ build_ios_simulator() {
     -derivedDataPath "$derived" \
     ARCHS=arm64 \
     ONLY_ACTIVE_ARCH=YES \
-    "${extra_args[@]}" \
     build
 
   products="$derived/Build/Products/${xc_config}-${sdk}"
@@ -66,10 +60,6 @@ build_ios_simulator() {
     exit 1
   }
   app_name=$(basename "${apps[0]}")
-  if [[ "$xc_config" == Release && -n "$(find "${apps[0]}" -type l -print -quit)" ]]; then
-    echo "::error::repack-app cannot preserve simulator bundle symlinks"
-    return 1
-  fi
   tar_path="$artifact_dir/${ARTIFACT_NAME}.tar"
   # COPYFILE_DISABLE=1 stops macOS tar from adding AppleDouble (._*) files.
   COPYFILE_DISABLE=1 tar --format pax -cf "$tar_path" -C "$products" "$app_name"
@@ -86,9 +76,6 @@ if [[ "$v_os" == android && "$v_config" == debug ]]; then
   apk=android/app/build/outputs/apk/debug/app-debug.apk
   verify_apk "$apk"
   echo "artifact_path=$apk" >> "$GITHUB_OUTPUT"
-elif [[ "$v_os" == ios && "$v_config" == release ]]; then
-  export NODE_ENV=production
-  build_ios_simulator Release
 elif [[ "$v_os" == ios && "$v_config" == debug ]]; then
   build_ios_simulator Debug
 else

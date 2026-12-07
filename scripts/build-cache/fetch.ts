@@ -13,7 +13,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
-  readFileSync,
   renameSync,
   rmSync,
   type Stats,
@@ -291,12 +290,6 @@ export const prune = (deps: Partial<FetchDeps> = {}): PruneResult => {
       stat = statSync(entryPath);
       const marker = join(entryPath, CACHE_ENTRY_MARKER);
       if (!existsSync(marker)) continue;
-      if (/^repack-[a-f0-9-]{36}$/.test(entryName)) {
-        const pid = Number(readFileSync(join(entryPath, "owner.pid"), "utf8"));
-        if (Number.isSafeInteger(pid) && pid > 0 && !ownerAlive(pid))
-          safeRm(entryPath);
-        continue;
-      }
       const temporary =
         entryName.startsWith(".tmp-") || entryName.startsWith(".trash-");
       if (readdirSync(entryPath).some(liveLease)) {
@@ -395,7 +388,7 @@ const ownerAlive = (pid: number) => {
 };
 
 function slices(path: string, variant: Variant, deps: FetchDeps) {
-  if (variant.kind === "app") validateTree(path, variant.config === "debug");
+  if (variant.kind === "app") validateTree(path, true);
   else if (!lstatSync(path).isFile() || lstatSync(path).nlink !== 1)
     throw new Error("Expected a regular APK");
   const actual = [...new Set(deps.inspect(path))].sort();
