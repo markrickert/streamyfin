@@ -165,6 +165,19 @@ describe("prune", () => {
     expect(existsSync(join(cacheDir, "leased", "app.apk"))).toBe(true);
   });
 
+  it("drops leases whose owner is gone and keeps live ones", () => {
+    const entry = join(cacheDir, "entry");
+    mkdirSync(entry);
+    writeFileSync(join(entry, ".streamyfin-cache-entry"), "");
+    writeFileSync(join(entry, ".pid-2147483647"), "");
+    writeFileSync(join(entry, `.pid-${process.pid}`), "");
+    prune({ cacheDir, env: {} });
+    expect(readdirSync(entry).sort()).toEqual([
+      `.pid-${process.pid}`,
+      ".streamyfin-cache-entry",
+    ]);
+  });
+
   it("removes .tmp-* and .trash-* entries older than 1 hour while keeping newer ones and counting cache entries", () => {
     const hourMs = 60 * 60 * 1000;
 
@@ -526,6 +539,29 @@ describe("binary lookup and publication", () => {
         "[build cache] candidate repositories: custom/only",
       );
     });
+  });
+  it("releases its lease when the process exits", async () => {
+    // The hook registers once per module load, so load a fresh copy.
+    const once = jest.spyOn(process, "once").mockImplementation(() => process);
+    let fresh!: typeof import("./fetch");
+    jest.isolateModules(() => {
+      fresh = require("./fetch");
+    });
+    try {
+      const entry = dirname(seedCi("x86_64"));
+      const lease = join(entry, `.pid-${process.pid}`);
+      expect(
+        (await fresh.fetchVariant(apkVariant, hash, deps)).path,
+      ).not.toBeNull();
+      expect(existsSync(lease)).toBe(true);
+      const onExit = once.mock.calls.find(
+        ([event]) => String(event) === "exit",
+      )?.[1];
+      (onExit as () => void)();
+      expect(existsSync(lease)).toBe(false);
+    } finally {
+      once.mockRestore();
+    }
   });
   it.each(["distinct", "reused"])(
     "misses when a replacement has a %s directory identity and lacks the reader lease",
