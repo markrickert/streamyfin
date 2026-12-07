@@ -572,7 +572,8 @@ jobs:
             commentBody += `|---|---|---|\n`;
             commentBody += `| 🤖 Android Phone APK | \`arm64-v8a\`, \`armeabi-v7a\`, \`x86_64\` | ARM devices and x86_64 emulators |\n`;
             commentBody += `| 📺 Android TV APK | \`arm64-v8a\`, \`armeabi-v7a\`, \`x86_64\` | ARM devices and x86_64 emulators |\n`;
-            commentBody += `| 🍎 iOS / tvOS IPA | \`arm64\` | iPhone / Apple TV (all current devices). |\n\n`;
+            commentBody += `| 🍎 iOS IPA | \`arm64\` | iPhone and iPad (all current devices) |\n`;
+            commentBody += `| 📺 tvOS IPA | \`arm64\` | Apple TV (all current devices) |\n\n`;
             commentBody += `Both universal APKs include all three architectures in a single download.\n\n`;
             commentBody += `**Runners:** Android on \`ubuntu-26.04\`; iOS / tvOS on Apple Silicon (\`xcode-27\`, macOS 27 with Xcode 27).\n`;
             commentBody += `</details>\n\n`;
