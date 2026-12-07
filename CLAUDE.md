@@ -142,6 +142,8 @@ Seerr integration.
 
 **Always use `bun`. Never `npm`, `yarn` or `npx`.**
 
+The iOS and Android commands reuse [CI builds matched by Expo fingerprint](docs/native-build-cache.md).
+
 ```bash
 # Setup
 bun i
