@@ -260,6 +260,9 @@ jobs:
                   if (job) {
                     buildStatuses[platform] = {
                       name: job.name,
+                      build: job.conclusion === 'success'
+                        ? (job.name.includes('Repack ') ? '♻️ Repack' : '🏗️ Full build')
+                        : '—',
                       status: job.status,
                       conclusion: job.conclusion,
                       url: job.html_url,
@@ -308,11 +311,12 @@ jobs:
                   Object.values(buildStatuses).some(status => status.conclusion === 'success')) {
                 try {
                   const { data: artifacts } = await github.rest.actions.listWorkflowRunArtifacts({
+                    per_page: 100,
                     owner: context.repo.owner,
                     repo: context.repo.repo,
                     run_id: latestAppsRun.id
                   });
-                  allArtifacts.push(...artifacts.artifacts);
+                  allArtifacts.push(...artifacts.artifacts.filter(artifact => !artifact.name.startsWith('streamyfin-cache-')));
                 } catch (error) {
                   console.log(`Failed to get apps artifacts for run ${latestAppsRun.id}:`, error.message);
                 }
@@ -332,11 +336,12 @@ jobs:
                 if (latestAndroidRun.conclusion === 'success') {
                   try {
                     const { data: artifacts } = await github.rest.actions.listWorkflowRunArtifacts({
+                      per_page: 100,
                       owner: context.repo.owner,
                       repo: context.repo.repo,
                       run_id: latestAndroidRun.id
                     });
-                    allArtifacts.push(...artifacts.artifacts);
+                    allArtifacts.push(...artifacts.artifacts.filter(artifact => !artifact.name.startsWith('streamyfin-cache-')));
                   } catch (error) {
                     console.log(`Failed to get Android artifacts for run ${latestAndroidRun.id}:`, error.message);
                   }
@@ -356,11 +361,12 @@ jobs:
                 if (latestIOSRun.conclusion === 'success') {
                   try {
                     const { data: artifacts } = await github.rest.actions.listWorkflowRunArtifacts({
+                      per_page: 100,
                       owner: context.repo.owner,
                       repo: context.repo.repo,
                       run_id: latestIOSRun.id
                     });
-                    allArtifacts.push(...artifacts.artifacts);
+                    allArtifacts.push(...artifacts.artifacts.filter(artifact => !artifact.name.startsWith('streamyfin-cache-')));
                   } catch (error) {
                     console.log(`Failed to get iOS artifacts for run ${latestIOSRun.id}:`, error.message);
                   }
@@ -426,17 +432,25 @@ jobs:
             let commentBody = `## 🔧 Build Status for PR #${pr.number}\n\n`;
             commentBody += `🔗 **Commit**: [\`${targetCommitSha.substring(0, 7)}\`](https://github.com/${context.repo.owner}/${context.repo.repo}/commit/${targetCommitSha})\n\n`;            // Progressive build status and downloads table
             commentBody += `### 📦 Build Artifacts\n\n`;
-            commentBody += `| Platform | Device | Status | Download |\n`;
-            commentBody += `|----------|--------|--------|---------|\n`;
+            commentBody += `| Platform | Device | Status | Build | Fingerprint | Download |\n`;
+            commentBody += `|----------|--------|--------|-------|-------------|---------|\n`;
 
             // Process each expected build target individually
             const buildTargets = [
-              { name: 'Android Phone', platform: '🤖', device: '📱 Phone', statusKey: 'Android Phone', artifactPattern: /android.*phone/i },
-              { name: 'Android TV', platform: '🤖', device: '📺 TV', statusKey: 'Android TV', artifactPattern: /android.*tv/i },
-              { name: 'iOS', platform: '🍎', device: '📱 Phone', statusKey: 'iOS', artifactPattern: /^(?!.*unsigned).*ios.*phone.*ipa/i },
-              { name: 'iOS Unsigned', platform: '🍎', device: '📱 Phone Unsigned', statusKey: 'iOS Unsigned', artifactPattern: /ios.*phone.*unsigned/i },
-              { name: 'tvOS Unsigned', platform: '🍎', device: '📺 TV Unsigned', statusKey: 'tvOS Unsigned', artifactPattern: /ios.*tv.*unsigned/i }
+              { name: 'Android Phone', platform: '🤖', device: '📱', statusKey: 'Android Phone', artifactPattern: /^streamyfin-android-phone-apk-(?:fp-[0-9a-f]{40}|\d{2}-\d{2}-\d{4}_\d{2}-\d{2}-\d{2})$/i },
+              { name: 'Android TV', platform: '🤖', device: '📺', statusKey: 'Android TV', artifactPattern: /^streamyfin-android-tv-apk-(?:fp-[0-9a-f]{40}|\d{2}-\d{2}-\d{4}_\d{2}-\d{2}-\d{2})$/i },
+              { name: 'iOS', platform: '🍎', device: '📱', statusKey: 'iOS', artifactPattern: /^streamyfin-ios-phone-ipa-(?:fp-[0-9a-f]{40}|\d{2}-\d{2}-\d{4}_\d{2}-\d{2}-\d{2})$/i },
+              { name: 'iOS Unsigned', platform: '🍎', device: '📱', statusKey: 'iOS Unsigned', artifactPattern: /^streamyfin-ios-phone-unsigned-ipa-(?:fp-[0-9a-f]{40}|\d{2}-\d{2}-\d{4}_\d{2}-\d{2}-\d{2})$/i },
+              { name: 'tvOS Unsigned', platform: '🍎', device: '📺', statusKey: 'tvOS Unsigned', artifactPattern: /^streamyfin-ios-tv-unsigned-ipa-(?:fp-[0-9a-f]{40}|\d{2}-\d{2}-\d{4}_\d{2}-\d{2}-\d{2})$/i }
             ];
+
+            const fingerprints = {};
+            const formatFingerprint = hash => hash ? `\`${hash.slice(0, 12)}\`` : '—';
+            const artifactDownload = (artifact, label) => {
+              const url = `https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${artifact.workflow_run.id}/artifacts/${artifact.id}`;
+              const size = (artifact.size_in_bytes / (1024 * 1024)).toFixed(1);
+              return `[📥 Download ${label}](${url}) (${size} MB)`;
+            };
 
             for (const target of buildTargets) {
               // Find matching job status directly
@@ -447,19 +461,17 @@ jobs:
                 target.artifactPattern.test(artifact.name)
               );
 
-              let status = '⏳ Pending';
+              const hash = matchingArtifact?.name.match(/-fp-([0-9a-f]{40})$/i)?.[1];
+              fingerprints[target.name] = hash;
+
+              let status = '⏳';
               let downloadLink = '*Waiting for build...*';
 
               if (matchingStatus) {
                 if (matchingStatus.conclusion === 'success' && matchingArtifact) {
-                  status = '✅ Complete';
-                  const directLink = `https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${matchingArtifact.workflow_run.id}/artifacts/${matchingArtifact.id}`;
+                  status = '✅';
                   const fileType = target.name.includes('Android') ? 'APK' : 'IPA';
-                  
-                  // Format file size
-                  const sizeInMB = (matchingArtifact.size_in_bytes / (1024 * 1024)).toFixed(1);
-                  const sizeInfo = `(${sizeInMB} MB)`;
-                  
+
                   // Calculate build duration
                   let durationInfo = '';
                   if (matchingStatus.started_at && matchingStatus.completed_at) {
@@ -467,32 +479,36 @@ jobs:
                     durationInfo = ` - ${fmtDuration(durationMs)}`;
                   }
 
-                  downloadLink = `[📥 Download ${fileType}](${directLink}) ${sizeInfo}${durationInfo}`;
+                  downloadLink = `${artifactDownload(matchingArtifact, fileType)}${durationInfo}`;
                 } else if (matchingStatus.conclusion === 'failure') {
-                  status = `❌ [Failed](${matchingStatus.url})`;
+                  status = `[❌](${matchingStatus.url} "Failed")`;
                   downloadLink = '*Build failed*';
+                } else if (matchingStatus.conclusion === 'skipped') {
+                  const title = target.name === 'iOS' ? 'Skipped: needs EXPO_TOKEN to sign' : 'Skipped';
+                  status = `[⏭️](${matchingStatus.url} "${title}")`;
+                  downloadLink = '*Not built*';
                 } else if (matchingStatus.conclusion === 'cancelled') {
-                  status = `⚪ [Cancelled](${matchingStatus.url})`;
+                  status = `[⚪](${matchingStatus.url} "Cancelled")`;
                   downloadLink = '*Build cancelled*';
                 } else if (matchingStatus.status === 'in_progress') {
-                  status = `🔄 [Building...](${matchingStatus.url})`;
+                  status = `[🔄](${matchingStatus.url} "Building...")`;
                   const ref = referenceDurations[matchingStatus.name];
                   downloadLink = ref
                     ? `*Building… ~${fmtDuration(ref)} (avg on develop)*`
                     : '*Build in progress...*';
                 } else if (matchingStatus.status === 'queued') {
-                  status = `⏳ [Queued](${matchingStatus.url})`;
+                  status = `[⏳](${matchingStatus.url} "Queued")`;
                   const ref = referenceDurations[matchingStatus.name];
                   downloadLink = ref
                     ? `*Waiting to start… ~${fmtDuration(ref)} once running (avg on develop)*`
                     : '*Waiting to start...*';
                 } else if (matchingStatus.status === 'completed' && !matchingStatus.conclusion) {
                   // Workflow completed but conclusion not yet available (rare edge case)
-                  status = `🔄 [Finishing...](${matchingStatus.url})`;
+                  status = `[🔄](${matchingStatus.url} "Finishing...")`;
                   downloadLink = '*Finalizing build...*';
                 } else if (matchingStatus.status === 'completed' && matchingStatus.conclusion === 'success' && !matchingArtifact) {
                   // Build succeeded but artifacts not yet available
-                  status = `⏳ [Processing artifacts...](${matchingStatus.url})`;
+                  status = `[⏳](${matchingStatus.url} "Processing artifacts...")`;
                   downloadLink = '*Preparing download...*';
                 } else {
                   // Fallback for any unexpected states
@@ -501,24 +517,66 @@ jobs:
                 }
               }
 
-              commentBody += `| ${target.platform} ${target.name} | ${target.device} | ${status} | ${downloadLink} |\n`;
+              commentBody += `| ${target.platform} ${target.name} | ${target.device} | ${status} | ${matchingStatus?.build ?? '—'} | ${formatFingerprint(hash)} | ${downloadLink} |\n`;
             }
 
-            commentBody += `\n`;
+            commentBody += `\n🏗️ Full build compiles the native app. ♻️ Repack reuses an earlier native build.\n\n`;
+
+            commentBody += `<details>\n<summary>Development builds (simulator and Debug)</summary>\n\n`;
+            commentBody += `The build cache for \`bun run ios\` and \`bun run android\` uses these artifacts, and you can drag an extracted simulator app into its simulator.\n\n`;
+            commentBody += `| Target | Mode | Kind | Fingerprint | Download |\n|---|---|---|---|---|\n`;
+
+            // Cache jobs skip uploads when the same name exists in an earlier run.
+            // Development rows use the sideload artifact's fingerprint. Without a sideload
+            // artifact there is no verified fingerprint to look up.
+            const cacheTargets = [
+              ['iOS Phone', 'ios-phone', fingerprints.iOS ?? fingerprints['iOS Unsigned']],
+              ['tvOS', 'ios-tv', fingerprints['tvOS Unsigned']],
+              ['Android Phone', 'android-phone', fingerprints['Android Phone']],
+              ['Android TV', 'android-tv', fingerprints['Android TV']]
+            ];
+            const repositoryId = context.payload.repository.id;
+            for (const [target, prefix, hash] of cacheTargets) {
+              const simulator = prefix.startsWith('ios-');
+              const kind = simulator ? 'iOS simulator app' : 'Android Debug APK';
+              for (const mode of simulator ? ['Debug', 'Release'] : ['Debug']) {
+                let download = 'not available';
+                if (hash) {
+                  const variant = `${prefix}-${mode.toLowerCase()}-${simulator ? 'simulator-unsigned' : 'device-debugkey'}`;
+                  const name = `streamyfin-cache-${variant}-r1-fp-${hash}`;
+                  const artifacts = await github.paginate(github.rest.actions.listArtifactsForRepo, {
+                    ...context.repo, name, per_page: 100
+                  }).catch(error => {
+                    core.warning(`Artifact lookup failed for ${name} (status: ${error.status ?? 'unknown'})`);
+                    return [];
+                  });
+                  // Fork runs can publish the same cache name in this repository.
+                  const [artifact] = artifacts.filter(item =>
+                    item.name === name && item.expired === false &&
+                    Number.isSafeInteger(item.workflow_run?.id) && item.workflow_run.id > 0 &&
+                    Number.isSafeInteger(repositoryId) && repositoryId > 0 &&
+                    item.workflow_run.repository_id === repositoryId &&
+                    item.workflow_run.head_repository_id === repositoryId
+                  ).sort((a, b) => b.created_at.localeCompare(a.created_at));
+                  if (artifact) download = artifactDownload(artifact, simulator ? 'app' : 'APK');
+                }
+                commentBody += `| ${target} | ${mode} | ${kind} | ${formatFingerprint(hash)} | ${download} |\n`;
+              }
+            }
+            commentBody += `\n</details>\n\n`;
 
             // Static rundown of the build optimisations + what each artifact
             // installs on. Always shown (even mid-build) so testers know what
             // to expect before downloads are ready.
             commentBody += `<details>\n`;
             commentBody += `<summary>📦 Build details &amp; device compatibility</summary>\n\n`;
-            commentBody += `These CI builds are trimmed for size and speed. What that means for installing them:\n\n`;
             commentBody += `| Artifact | Architectures | Installs on |\n`;
             commentBody += `|---|---|---|\n`;
-            commentBody += `| 🤖 Android Phone APK | \`arm64-v8a\` | Every 64-bit Android phone (all since ~2017). **Not** an x86_64 emulator or a 32-bit device. |\n`;
-            commentBody += `| 📺 Android TV APK | \`arm64-v8a\` + \`armeabi-v7a\` | Modern boxes **and** older / cheap 32-bit Android TV sticks. No x86_64. |\n`;
+            commentBody += `| 🤖 Android Phone APK | \`arm64-v8a\`, \`armeabi-v7a\`, \`x86_64\` | ARM devices and x86_64 emulators |\n`;
+            commentBody += `| 📺 Android TV APK | \`arm64-v8a\`, \`armeabi-v7a\`, \`x86_64\` | ARM devices and x86_64 emulators |\n`;
             commentBody += `| 🍎 iOS / tvOS IPA | \`arm64\` | iPhone / Apple TV (all current devices). |\n\n`;
-            commentBody += `**Why no x86_64?** That slice only runs on Android emulators / Chromebooks, never a real phone or TV box — dropping it shrinks the APK and speeds up the build. Local \`bun run android\` is unaffected (it still builds x86_64 from \`app.json\`).\n\n`;
-            commentBody += `**Runners:** Android on \`ubuntu-26.04\`; iOS / tvOS on Apple Silicon (\`xcode-27\`, macOS 27 with Xcode 27). The size/speed win comes from the ABI trim above, not the runner.\n`;
+            commentBody += `Both universal APKs include all three architectures in a single download.\n\n`;
+            commentBody += `**Runners:** Android on \`ubuntu-26.04\`; iOS / tvOS on Apple Silicon (\`xcode-27\`, macOS 27 with Xcode 27).\n`;
             commentBody += `</details>\n\n`;
 
             // Installation instructions only matter once something is downloadable.
@@ -526,7 +584,7 @@ jobs:
               commentBody += `### 🔧 Installation Instructions\n\n`;
               commentBody += `- **Android APK**: Download and install directly on your device (enable "Install from unknown sources")\n`;
               commentBody += `- **iOS IPA**: Install using [AltStore](https://altstore.io/), [Sideloadly](https://sideloadly.io/), or Xcode\n\n`;
-              commentBody += `> ⚠️ **Note**: Artifacts expire in 7 days from build date\n\n`;
+              commentBody += `> ⚠️ **Note**: Sideload downloads expire after 7 days. Development builds expire after 90 days.\n\n`;
             } else {
               commentBody += `⏳ **Builds are starting up...** This comment will update automatically as each build completes.\n\n`;
             }
