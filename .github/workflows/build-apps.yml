@@ -123,6 +123,10 @@ jobs:
           PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
           PR_HEAD_REPO_ID: ${{ github.event.pull_request.head.repo.id }}
           FORCE: ${{ inputs.full_build }}
+          IOS: ${{ steps.hash.outputs.ios }}
+          TV: ${{ steps.hash.outputs.tv }}
+          ANDROID: ${{ steps.hash.outputs.android }}
+          ANDROID_TV: ${{ steps.hash.outputs.android_tv }}
         run: |
           check() {
             local key="$1" variant="$2" hash="$3" decision=build
@@ -132,10 +136,10 @@ jobs:
             fi
             echo "$key=$decision" >> "$GITHUB_OUTPUT"
           }
-          check ios_phone_debug ios-phone-debug-simulator-unsigned "${{ steps.hash.outputs.ios }}"
-          check ios_tv_debug ios-tv-debug-simulator-unsigned "${{ steps.hash.outputs.tv }}"
-          check android_phone_debug android-phone-debug-device-debugkey "${{ steps.hash.outputs.android }}"
-          check android_tv_debug android-tv-debug-device-debugkey "${{ steps.hash.outputs.android_tv }}"
+          check ios_phone_debug ios-phone-debug-simulator-unsigned "$IOS"
+          check ios_tv_debug ios-tv-debug-simulator-unsigned "$TV"
+          check android_phone_debug android-phone-debug-device-debugkey "$ANDROID"
+          check android_tv_debug android-tv-debug-device-debugkey "$ANDROID_TV"
 
       - name: 🔎 Find an earlier build to repack
         id: find
