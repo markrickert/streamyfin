@@ -944,11 +944,6 @@ jobs:
       - name: 🔄 Refresh PR build comment
         uses: ./.github/actions/refresh-pr-comment
 
-
-
-      - name: 🔄 Refresh PR build comment
-        uses: ./.github/actions/refresh-pr-comment
-
   build-ios-phone-sim:
     needs: fingerprint
     if: ${{ needs.fingerprint.result == 'success' && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.fingerprint.outputs.ios_hash != '' && needs.fingerprint.outputs.ios_phone_debug == 'build' }}

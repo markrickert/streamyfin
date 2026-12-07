@@ -902,6 +902,15 @@ describe("local build-cache producers", () => {
     );
     expect(lookup.match(/^ +check (ios|android)_/gm)).toHaveLength(4);
   });
+  it("nudges the PR comment once per job", () => {
+    const jobs = workflow.split(/^ {2}(?=[a-z][\w-]*:$)/m).slice(1);
+    const nudges = jobs.map(
+      (job) =>
+        job.split("uses: ./.github/actions/refresh-pr-comment").length - 1,
+    );
+    expect(nudges.filter((count) => count > 1)).toEqual([]);
+    expect(nudges.filter((count) => count === 1)).toHaveLength(14);
+  });
   it("requires an explicit build decision for each sibling and keeps cache producers out of fork and merge queue runs", () => {
     const jobs = producers.split(/^ {2}(?=build-)/m).slice(1);
     expect(jobs).toHaveLength(4);
