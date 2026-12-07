@@ -1,15 +1,13 @@
 import {
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
-  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import os, { tmpdir } from "node:os";
-import { dirname, join, sep } from "node:path";
+import { dirname, join } from "node:path";
 import JSZip from "jszip";
 import { expo } from "../../app.json";
 import * as proc from "./process";
@@ -18,7 +16,6 @@ import {
   resolveBuildCache,
   uploadBuildCache,
 } from "./provider";
-import { SENTINEL_SENTRY_DSN } from "./repack";
 import { artifactName, variantById } from "./variants";
 
 const simulatorInfo = { platform: "iPhoneSimulator", family: 1 };
@@ -26,11 +23,8 @@ const originalEnv = process.env;
 const originalCwd = process.cwd();
 const hash = "a".repeat(40);
 let root: string;
-let bundle: string;
 let argsSeen: string[];
 let signature: string;
-let signingDigest: string;
-let repackOutput: string;
 const props = (opts = {}) => ({
   platform: "android" as const,
   projectRoot: root,
@@ -62,10 +56,8 @@ beforeEach(() => {
   mkdirSync(join(root, "android/app/src/main"), { recursive: true });
   mkdirSync(join(root, "sdk/build-tools/37"), { recursive: true });
   writeManifest();
-  bundle = "";
   argsSeen = [];
   signature = "a".repeat(64);
-  signingDigest = "";
   jest.spyOn(console, "info").mockImplementation(() => {});
 
   jest.spyOn(proc, "defaultRun").mockImplementation((cmd, args, opts) => {
@@ -88,31 +80,15 @@ beforeEach(() => {
       });
     else if (cmd === "lipo")
       stdout = require("node:os").machine().replace("aarch64", "arm64");
-    else if (cmd === "codesign" && args[0] === "-dv")
-      return { status: 0, stdout: "", stderr: "Signature=adhoc" };
-    else if (cmd === "codesign") stdout = "";
-    else if (cmd === "node" && args.includes("--source-app")) {
-      const out = args[args.indexOf("-o") + 1];
-      mkdirSync(out, { recursive: true });
-      writeFileSync(join(out, "main.jsbundle"), SENTINEL_SENTRY_DSN);
-    } else if (cmd === "git") {
+    else if (cmd === "git") {
       expect(args).toEqual(["remote", "-v"]);
       expect(opts.cwd).toBe(root);
       expect(opts.timeout).toBeGreaterThan(0);
     } else if (cmd === "gh") return { status: 1, stdout: "", stderr: "" };
     else if (cmd.endsWith("aapt2"))
-      stdout = `package: name='${expo.android.package}'\n${bundle ? "" : "application-debuggable\n"}native-code: 'x86_64'`;
+      stdout = `package: name='${expo.android.package}'\napplication-debuggable\nnative-code: 'x86_64'`;
     else if (cmd.endsWith("apksigner"))
-      stdout =
-        "Signer #1 certificate SHA-256 digest: " +
-        (args.at(-1) === repackOutput ? signingDigest : signature);
-    else if (cmd === "keytool")
-      stdout = require("node:tls").rootCertificates[0];
-    else if (cmd === "bun") {
-      repackOutput = args[3];
-      writeFileSync(repackOutput, bundle);
-      expect(opts.env.GITHUB_TOKEN).toBeUndefined();
-    } else if (cmd === "unzip") stdout = SENTINEL_SENTRY_DSN;
+      stdout = `Signer #1 certificate SHA-256 digest: ${signature}`;
     else throw new Error(`unexpected command ${cmd}`);
     return { status: 0, stdout, stderr: "" };
   });
@@ -264,7 +240,7 @@ it.each(["ios", "android"] as const)(
   "never publishes a local %s build after a cache miss",
   async (platform) => {
     const options = {
-      configuration: "Release" as const,
+      configuration: "Debug" as const,
       binary: undefined as string | undefined,
     };
     if (platform === "ios") appleProject(false);
@@ -285,7 +261,7 @@ it.each(["ios", "android"] as const)(
     expect(readdirSync(process.env.STREAMYFIN_BUILD_CACHE_DIR!)).toEqual([]);
     expect(uploadHash).toBeNull();
     expect(
-      await lookup({ ...p, runOptions: { configuration: "Release" } }),
+      await lookup({ ...p, runOptions: { configuration: "Debug" } }),
     ).toBeNull();
   },
 );
@@ -329,15 +305,15 @@ it.each([
 });
 it("bypasses an Apple project whose persisted Pods enable fake Cast", async () => {
   appleProject(false);
-  seedCiProduct("ios-phone-release-simulator-unsigned");
+  seedCiProduct("ios-phone-debug-simulator-unsigned");
   const p = {
     projectRoot: root,
     platform: "ios" as const,
-    runOptions: { configuration: "Release" as const },
+    runOptions: { configuration: "Debug" as const },
   };
   const xcconfig = join(
     root,
-    "ios/Pods/Target Support Files/MpvPlayer/release.xcconfig",
+    "ios/Pods/Target Support Files/MpvPlayer/debug.xcconfig",
   );
   product(
     xcconfig,
@@ -395,52 +371,21 @@ it("serves a cached CI APK offline and bypasses it for --all-arch", async () => 
   expect(await lookup(props({ allArch: true }))).toBeNull();
   expect(argsSeen).not.toContain("gh");
 });
-it.each(["absolute", "relative"])(
-  "repacks each Release hit under the %s cache override and discards failed signatures",
-  async (override) => {
-    const invocation = join(root, "invocation");
-    mkdirSync(invocation);
-    process.chdir(invocation);
-    const cache = join(process.cwd(), "cache");
-    process.env.STREAMYFIN_BUILD_CACHE_DIR =
-      override === "relative" ? "cache" : cache;
-    const { X509Certificate } = require("node:crypto");
-    const pem = require("node:tls").rootCertificates[0];
-    signingDigest = new X509Certificate(pem).fingerprint256
-      .replaceAll(":", "")
-      .toLowerCase();
-    bundle = "first edit";
-    const base = seedCiProduct("android-phone-release-device-debugkey", cache);
-    const first = await lookup(props({ variant: "release" }));
-    expect(output().slice(-4)).toEqual([
-      "[build cache] repacking Release with the working-tree bundle",
-      "[build cache] repacked product verified (embedded bundle, ABI x86_64)",
-      expect.stringMatching(
-        /^\[build cache\] Release repack finished in \d+ ms$/,
-      ),
-      `[build cache] using cached build ${first}`,
-    ]);
-    expect(first?.startsWith(`${cache}${sep}`)).toBe(true);
-    expect(existsSync(join(root, "cache"))).toBe(false);
-    expect(readFileSync(first!, "utf8")).toBe("first edit");
-    bundle = "second edit";
-    const second = await lookup(props({ variant: "release" }));
-    expect(first).not.toBe(second);
-    expect(readFileSync(second!, "utf8")).toBe("second edit");
-    expect(readFileSync(base, "utf8")).toBe("base");
-    signingDigest = "0".repeat(64);
-    expect(await lookup(props({ variant: "release" }))).toBeNull();
-    expect(output().at(-2)).toMatch(/Release repack failed after \d+ ms/);
-    expect(output().at(-1)).toContain(
-      "building locally: Repacked APK signer mismatch",
-    );
-    expect(existsSync(repackOutput)).toBe(false);
-    expect(existsSync(`${repackOutput}.repack.log`)).toBe(true);
-    expect(readdirSync(dirname(dirname(second!))).sort()).toEqual([
-      ".streamyfin-cache-entry",
-      "out",
-      "owner.pid",
-    ]);
+it.each(["ios", "android"] as const)(
+  "never reuses a CI build for a %s Release run",
+  async (platform) => {
+    if (platform === "ios") appleProject(false);
+    const p = {
+      platform,
+      projectRoot: root,
+      runOptions:
+        platform === "ios"
+          ? { configuration: "Release" as const }
+          : { variant: "release" },
+    };
+    expect(await lookup(p)).toBeNull();
+    expect(output().at(-1)).toContain("Release builds embed their JS bundle");
+    expect(argsSeen).not.toContain("gh");
   },
 );
 
@@ -477,10 +422,10 @@ function appleProject(tv: boolean) {
   A /* Project */ = {isa = PBXProject; targets = (B /* Client */,); };
 /* End PBXProject section */
 /* Begin XCBuildConfiguration section */
-  D /* Release */ = {isa = XCBuildConfiguration; buildSettings = { SDKROOT = ${sdk}; }; name = Release; };
+  D /* Debug */ = {isa = XCBuildConfiguration; buildSettings = { SDKROOT = ${sdk}; }; name = Debug; };
 /* End XCBuildConfiguration section */
 /* Begin XCConfigurationList section */
-  C /* Config */ = {isa = XCConfigurationList; buildConfigurations = (D /* Release */,); };
+  C /* Config */ = {isa = XCConfigurationList; buildConfigurations = (D /* Debug */,); };
 /* End XCConfigurationList section */
  };
  rootObject = A /* Project */;
@@ -493,26 +438,26 @@ it.each([undefined, true, false])(
   "honors the Apple simulator buildCache flag %s on a seeded hit",
   async (buildCache) => {
     appleProject(false);
-    seedCiProduct("ios-phone-release-simulator-unsigned");
+    const seeded = seedCiProduct("ios-phone-debug-simulator-unsigned");
     const p = {
       projectRoot: root,
       platform: "ios" as const,
-      runOptions: { configuration: "Release" as const, buildCache },
+      runOptions: { configuration: "Debug" as const, buildCache },
     };
     const result = await lookup(p);
     if (buildCache === false) expect(result).toBeNull();
-    else expect(result).toContain("repack-");
+    else expect(result).toBe(seeded);
   },
 );
 
 it.each([false, true])(
-  "checks the app target SDK, product family, signature and cached bundle for tv=%s",
+  "checks the app target SDK and product family for tv=%s",
   async (tv) => {
     appleProject(tv);
     const p = {
       projectRoot: root,
       platform: "ios" as const,
-      runOptions: { configuration: "Release" as const },
+      runOptions: { configuration: "Debug" as const },
     };
     expect(
       await calculateFingerprintHash({
@@ -521,18 +466,13 @@ it.each([false, true])(
       }),
     ).toBeNull();
     const variant = tv
-      ? "ios-tv-release-simulator-unsigned"
-      : "ios-phone-release-simulator-unsigned";
+      ? "ios-tv-debug-simulator-unsigned"
+      : "ios-phone-debug-simulator-unsigned";
     const app = seedCiProduct(variant);
-    symlinkSync("client", join(app, "link"));
-    expect(await lookup(p)).toBeNull();
-    expect(existsSync(app)).toBe(false);
-    seedCiProduct(variant);
     const next = { ...p, runOptions: { ...p.runOptions } };
     expect(await calculateFingerprintHash(next)).toBe(hash);
     const output = await resolveBuildCache({ ...next, fingerprintHash: hash });
-    expect(output).toContain("repack-");
-    expect(argsSeen).toContain("codesign");
+    expect(output).toBe(app);
     if (tv) simulatorInfo.family = 1;
     else simulatorInfo.platform = "iPhoneOS";
     const wrong = { ...p, runOptions: { ...p.runOptions } };

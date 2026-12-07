@@ -522,7 +522,7 @@ jobs:
 
             commentBody += `\n🏗️ Full build compiles the native app. ♻️ Repack reuses an earlier native build.\n\n`;
 
-            commentBody += `<details>\n<summary>Development builds (simulator and Debug)</summary>\n\n`;
+            commentBody += `<details>\n<summary>Development builds (Debug)</summary>\n\n`;
             commentBody += `The build cache for \`bun run ios\` and \`bun run android\` uses these artifacts, and you can drag an extracted simulator app into its simulator.\n\n`;
             commentBody += `| Target | Mode | Kind | Fingerprint | Download |\n|---|---|---|---|---|\n`;
 
@@ -539,29 +539,27 @@ jobs:
             for (const [target, prefix, hash] of cacheTargets) {
               const simulator = prefix.startsWith('ios-');
               const kind = simulator ? 'iOS simulator app' : 'Android Debug APK';
-              for (const mode of simulator ? ['Debug', 'Release'] : ['Debug']) {
-                let download = 'not available';
-                if (hash) {
-                  const variant = `${prefix}-${mode.toLowerCase()}-${simulator ? 'simulator-unsigned' : 'device-debugkey'}`;
-                  const name = `streamyfin-cache-${variant}-r1-fp-${hash}`;
-                  const artifacts = await github.paginate(github.rest.actions.listArtifactsForRepo, {
-                    ...context.repo, name, per_page: 100
-                  }).catch(error => {
-                    core.warning(`Artifact lookup failed for ${name} (status: ${error.status ?? 'unknown'})`);
-                    return [];
-                  });
-                  // Fork runs can publish the same cache name in this repository.
-                  const [artifact] = artifacts.filter(item =>
-                    item.name === name && item.expired === false &&
-                    Number.isSafeInteger(item.workflow_run?.id) && item.workflow_run.id > 0 &&
-                    Number.isSafeInteger(repositoryId) && repositoryId > 0 &&
-                    item.workflow_run.repository_id === repositoryId &&
-                    item.workflow_run.head_repository_id === repositoryId
-                  ).sort((a, b) => b.created_at.localeCompare(a.created_at));
-                  if (artifact) download = artifactDownload(artifact, simulator ? 'app' : 'APK');
-                }
-                commentBody += `| ${target} | ${mode} | ${kind} | ${formatFingerprint(hash)} | ${download} |\n`;
+              let download = 'not available';
+              if (hash) {
+                const variant = `${prefix}-debug-${simulator ? 'simulator-unsigned' : 'device-debugkey'}`;
+                const name = `streamyfin-cache-${variant}-r1-fp-${hash}`;
+                const artifacts = await github.paginate(github.rest.actions.listArtifactsForRepo, {
+                  ...context.repo, name, per_page: 100
+                }).catch(error => {
+                  core.warning(`Artifact lookup failed for ${name} (status: ${error.status ?? 'unknown'})`);
+                  return [];
+                });
+                // Fork runs can publish the same cache name in this repository.
+                const [artifact] = artifacts.filter(item =>
+                  item.name === name && item.expired === false &&
+                  Number.isSafeInteger(item.workflow_run?.id) && item.workflow_run.id > 0 &&
+                  Number.isSafeInteger(repositoryId) && repositoryId > 0 &&
+                  item.workflow_run.repository_id === repositoryId &&
+                  item.workflow_run.head_repository_id === repositoryId
+                ).sort((a, b) => b.created_at.localeCompare(a.created_at));
+                if (artifact) download = artifactDownload(artifact, simulator ? 'app' : 'APK');
               }
+              commentBody += `| ${target} | Debug | ${kind} | ${formatFingerprint(hash)} | ${download} |\n`;
             }
             commentBody += `\n</details>\n\n`;
 

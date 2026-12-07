@@ -1,11 +1,4 @@
-import { randomUUID, X509Certificate } from "node:crypto";
-import {
-  globSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { homedir, machine } from "node:os";
 import { basename, join } from "node:path";
 import type {
@@ -15,13 +8,10 @@ import type {
 } from "expo/config";
 import { AndroidConfig, IOSConfig } from "expo/config-plugins";
 import { expo } from "../../app.json";
-import { CACHE_ENTRY_MARKER } from "../../constants/BuildCache";
-import { deviceAbis } from "./android-abi";
-import { validateTree } from "./archive";
+import { deviceAbis, resolveLatestBuildToolsDir } from "./android-abi";
 import { fetchVariant, InspectionUnavailable, resolveCacheDir } from "./fetch";
 import { hashFor } from "./fingerprint";
 import { childEnvironment, defaultRun, errorMessage } from "./process";
-import { repackVariant, resolveLatestBuildToolsDir } from "./repack";
 import { cacheLogger, formatDuration, type Report } from "./report";
 import { VARIANTS, type Variant } from "./variants";
 
@@ -120,14 +110,18 @@ async function eligible({ platform, runOptions, projectRoot }: Props) {
       ? (opts.configuration ?? "Debug")
       : (opts.variant ?? "debug");
   const config = mode.toLowerCase();
+  if (config === "release")
+    throw new Ineligible(
+      "Release builds embed their JS bundle. Only Debug builds, which load from Metro, reuse CI builds.",
+    );
   if (
-    (platform === "ios" && !["Debug", "Release"].includes(mode)) ||
-    !["debug", "release"].includes(config) ||
+    (platform === "ios" && mode !== "Debug") ||
+    config !== "debug" ||
     opts.rebundle ||
     (opts.appId && opts.appId !== expo.android.package)
   )
     throw new Ineligible(
-      "unsupported build options. Use Debug or Release with the default app ID and no rebundle flag.",
+      "unsupported build options. Use Debug with the default app ID and no rebundle flag.",
     );
   const variant = VARIANTS.find(
     (v) => v.os === platform && v.form === form && v.config === config,
@@ -255,7 +249,7 @@ function inspectProduct(path: string, v: Variant, root: string) {
   if (
     badging.match(/^package: name='([^']+)'/m)?.[1] !== expo.android.package ||
     /^leanback-launchable-activity:/m.test(badging) !== tv ||
-    /^application-debuggable\s*$/m.test(badging) !== (v.config === "debug")
+    !/^application-debuggable\s*$/m.test(badging)
   )
     throw new Error("Android product mismatch");
   const certs = command(
@@ -320,101 +314,6 @@ export async function calculateFingerprintHash(props: Props) {
   }
 }
 
-const appleSigning = (app: string, root: string) => {
-  const result = defaultRun("codesign", ["-dv", "--verbose=4", app], {
-    cwd: root,
-    env: childEnvironment(process.env),
-  });
-  if (result.status !== 0 && result.stderr.includes("not signed at all"))
-    return "unsigned";
-  if (result.status !== 0 || !result.stderr.includes("Signature=adhoc"))
-    throw new Error("Unsupported simulator signing identity");
-  command("codesign", ["--verify", "--deep", app], root);
-  return "adhoc";
-};
-
-async function releaseOutput(
-  base: string,
-  v: Variant,
-  root: string,
-  deps: ReturnType<typeof selection>,
-  report: Report,
-) {
-  const dir = join(deps.cacheDir, `repack-${randomUUID()}`);
-  mkdirSync(dir);
-  const work = join(dir, "work");
-  const outputPath = join(dir, "out", basename(base));
-  try {
-    writeFileSync(join(dir, "owner.pid"), String(process.pid));
-    writeFileSync(join(dir, CACHE_ENTRY_MARKER), "");
-    const signing = v.os === "ios" ? appleSigning(base, root) : undefined;
-    const r = await repackVariant({
-      sourcePath: base,
-      outputPath,
-      variant: v,
-      projectRoot: root,
-      workingDirectory: work,
-    });
-    if (r.path === null) throw new Error(r.reason);
-    if (v.os === "ios") {
-      validateTree(outputPath, false);
-      if (signing === "adhoc")
-        command(
-          "codesign",
-          ["--force", "--deep", "--sign", "-", outputPath],
-          root,
-        );
-      if (appleSigning(outputPath, root) !== signing)
-        throw new Error("Simulator signing changed");
-    } else {
-      const tools = resolveLatestBuildToolsDir(process.env);
-      if (!tools.ok) throw new InspectionUnavailable(tools.reason);
-      const pem = command(
-        "keytool",
-        [
-          "-exportcert",
-          "-rfc",
-          "-keystore",
-          require.resolve("@expo/repack-app/dist/debug.keystore"),
-          "-storepass",
-          "android",
-          "-alias",
-          "androiddebugkey",
-        ],
-        root,
-      );
-      const digest = new X509Certificate(pem).fingerprint256
-        .replaceAll(":", "")
-        .toLowerCase();
-      const signer = command(
-        join(tools.dir, "apksigner"),
-        ["verify", "--print-certs", outputPath],
-        root,
-      );
-      if (
-        !signer
-          .toLowerCase()
-          .includes(`signer #1 certificate sha-256 digest: ${digest}`)
-      )
-        throw new Error("Repacked APK signer mismatch");
-    }
-    const slices = deps.inspect(outputPath);
-    if (!deps.required.every((s) => slices.includes(s)))
-      throw new Error(
-        `Repacked product ABI ${slices.join(", ")} does not cover ${deps.required.join(", ")}.`,
-      );
-    report(
-      `repacked product verified (embedded bundle, ABI ${slices.join(", ")})`,
-    );
-    return outputPath;
-  } catch (e) {
-    rmSync(outputPath, { recursive: true, force: true });
-    throw e;
-  } finally {
-    rmSync(work, { recursive: true, force: true });
-  }
-}
-
 export async function resolveBuildCache(props: ResolveBuildCacheProps) {
   const report = cacheLogger();
   let hint = "Check the generated project and run options.";
@@ -432,25 +331,8 @@ export async function resolveBuildCache(props: ResolveBuildCacheProps) {
     if (r.path === null) throw new Error(r.reason);
     // Native edits can land after handoff to Expo. Rechecking here would add a
     // full fingerprint pass to every hit and still leave that window open.
-    let path = r.path;
-    if (v.config === "release") {
-      hint = "Check the Release repack tools and the working-tree bundle.";
-      report("repacking Release with the working-tree bundle");
-      const started = Date.now();
-      try {
-        path = await releaseOutput(path, v, props.projectRoot, deps, report);
-      } catch (error) {
-        report(
-          `Release repack failed after ${formatDuration(Date.now() - started)}`,
-        );
-        throw error;
-      }
-      report(
-        `Release repack finished in ${formatDuration(Date.now() - started)}`,
-      );
-    } else {
-      report("debug bundle: loads from Metro");
-    }
+    report("debug bundle: loads from Metro");
+    const path = r.path;
     report(`using cached build ${path}`);
     return path;
   } catch (e) {
