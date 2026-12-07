@@ -67,7 +67,16 @@ function gradleProperty(
       );
     for (const line of text.split(/\r?\n/)) {
       const pair = line.trim().match(/^([^#!\s:=]+)(?:\s*[=:]\s*|\s+)(.*)$/);
-      if (pair) properties.set(pair[1], pair[2].trim());
+      // Java drops the backslash before a character that is no escape, so
+      // `streamyfinFakeCastDevice\s` names `streamyfinFakeCastDevices`.
+      if (pair)
+        properties.set(
+          pair[1].replace(
+            /\\(.)/g,
+            (_, c: string) => ({ t: "\t", n: "\n", r: "\r", f: "\f" })[c] ?? c,
+          ),
+          pair[2].trim(),
+        );
     }
   }
   let value =

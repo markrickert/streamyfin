@@ -351,6 +351,14 @@ it.each(["tru\\e", "1\\"])(
     expect(argsSeen).toEqual([]);
   },
 );
+it("bypasses an escaped Gradle fake Cast key", async () => {
+  writeFileSync(
+    join(root, "android/gradle.properties"),
+    "streamyfinFakeCastDevice\\s=true\n",
+  );
+  expect(await calculateFingerprintHash(props())).toBeNull();
+  expect(argsSeen).toEqual([]);
+});
 it("bypasses Android lookup for --no-build-cache", async () => {
   expect(
     await calculateFingerprintHash(props({ buildCache: false })),
