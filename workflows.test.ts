@@ -911,6 +911,12 @@ describe("local build-cache producers", () => {
       expect(job).toContain("github.event_name != 'merge_group'");
       expect(job).toContain("persist-credentials: false");
       expect(job).not.toContain("secrets.");
+      // Each finished artifact must reach the PR comment without waiting for
+      // the other builds; the nudge dispatches artifact-comment.yml.
+      expect(job).toContain("actions: write");
+      expect(
+        job.trimEnd().endsWith("uses: ./.github/actions/refresh-pr-comment"),
+      ).toBe(true);
       const keys = [
         ...job.matchAll(
           /^ {8}if: needs.fingerprint.outputs.(\w+) == 'build'$/gm,

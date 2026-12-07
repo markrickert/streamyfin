@@ -944,12 +944,18 @@ jobs:
       - name: 🔄 Refresh PR build comment
         uses: ./.github/actions/refresh-pr-comment
 
+
+
+      - name: 🔄 Refresh PR build comment
+        uses: ./.github/actions/refresh-pr-comment
+
   build-ios-phone-sim:
     needs: fingerprint
     if: ${{ needs.fingerprint.result == 'success' && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.fingerprint.outputs.ios_hash != '' && needs.fingerprint.outputs.ios_phone_debug == 'build' }}
     runs-on: xcode-27
     permissions:
       contents: read
+      actions: write # dispatch artifact-comment.yml to refresh the PR comment
     env:
       EXPO_TV: "0"
       FINGERPRINT: ${{ needs.fingerprint.outputs.ios_hash }}
@@ -991,12 +997,16 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+      - name: 🔄 Refresh PR build comment
+        uses: ./.github/actions/refresh-pr-comment
+
   build-ios-tv-sim:
     needs: fingerprint
     if: ${{ needs.fingerprint.result == 'success' && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.fingerprint.outputs.tv_hash != '' && needs.fingerprint.outputs.ios_tv_debug == 'build' }}
     runs-on: xcode-27
     permissions:
       contents: read
+      actions: write # dispatch artifact-comment.yml to refresh the PR comment
     env:
       EXPO_TV: "1"
       FINGERPRINT: ${{ needs.fingerprint.outputs.tv_hash }}
@@ -1038,12 +1048,16 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+      - name: 🔄 Refresh PR build comment
+        uses: ./.github/actions/refresh-pr-comment
+
   build-android-phone-debug:
     needs: fingerprint
     if: ${{ needs.fingerprint.result == 'success' && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.fingerprint.outputs.android_hash != '' && (needs.fingerprint.outputs.android_phone_debug == 'build') }}
     runs-on: ubuntu-26.04
     permissions:
       contents: read
+      actions: write # dispatch artifact-comment.yml to refresh the PR comment
     env:
       EXPO_TV: "0"
       FINGERPRINT: ${{ needs.fingerprint.outputs.android_hash }}
@@ -1100,12 +1114,16 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+      - name: 🔄 Refresh PR build comment
+        uses: ./.github/actions/refresh-pr-comment
+
   build-android-tv-debug:
     needs: fingerprint
     if: ${{ needs.fingerprint.result == 'success' && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.fingerprint.outputs.android_tv_hash != '' && (needs.fingerprint.outputs.android_tv_debug == 'build') }}
     runs-on: ubuntu-26.04
     permissions:
       contents: read
+      actions: write # dispatch artifact-comment.yml to refresh the PR comment
     env:
       EXPO_TV: "1"
       FINGERPRINT: ${{ needs.fingerprint.outputs.android_tv_hash }}
@@ -1161,3 +1179,6 @@ jobs:
           retention-days: 90
           if-no-files-found: error
           overwrite: true
+
+      - name: 🔄 Refresh PR build comment
+        uses: ./.github/actions/refresh-pr-comment
