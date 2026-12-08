@@ -1026,6 +1026,7 @@ describe("local build-cache producers", () => {
       name,
       conclusion,
       status: "completed",
+      completed_at: id === 3 ? "2026-12-02T11:45:59Z" : "2026-12-02T10:15:30Z",
       html_url: `https://github.com/org/app/actions/runs/20/job/${id}`,
     }));
     const listArtifactsForRepo = jest.fn();
@@ -1105,6 +1106,7 @@ describe("local build-cache producers", () => {
     const body: string = createComment.mock.calls[0][0].body;
     expect(warning).toHaveBeenCalledWith(expect.stringContaining(failedName));
     expect(warning).toHaveBeenCalledWith(expect.stringContaining("503"));
+    expect(body).toContain("🕒 **Last build finished**: 2026-12-02 11:45 UTC");
     expect(body).toContain(
       "| Platform | Device | Status | Build | Fingerprint | Download |",
     );
