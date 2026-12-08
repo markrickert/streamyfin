@@ -1,6 +1,7 @@
 import {
   type FetchLike,
   fetchPullRequestCommits,
+  githubHeaders,
   githubJson,
   listArtifacts,
 } from "./github";
@@ -21,6 +22,10 @@ const makeArtifact = (id: number): Artifact => ({
 });
 
 describe("github API helpers", () => {
+  it("names the client, because Expo's fetch sends no User-Agent and GitHub answers 403 without one", () => {
+    expect(githubHeaders("token")["User-Agent"]).toBe("streamyfin-build-cache");
+  });
+
   it("stops after one request on a short first page (fewer than 100) even when total_count is larger", async () => {
     let requests = 0;
     const fetchFn: FetchLike = async () => {
