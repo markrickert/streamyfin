@@ -85,6 +85,9 @@ export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
 export const githubHeaders = (token: string): Record<string, string> => ({
   Accept: "application/vnd.github+json",
+  // Expo's CLI swaps the global fetch for one without a default User-Agent,
+  // and GitHub answers 403 to a request that has none.
+  "User-Agent": "streamyfin-build-cache",
   Authorization: `Bearer ${token}`,
   "X-GitHub-Api-Version": "2022-11-28",
 });
