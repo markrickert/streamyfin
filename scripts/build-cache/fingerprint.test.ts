@@ -82,6 +82,16 @@ describe("hashFor", () => {
     );
   });
 
+  it.each(["null", "42", '"text"'])(
+    "rejects fingerprint output %s that is not an object",
+    (stdout) => {
+      const run: RunProcess = () => ({ status: 0, stdout, stderr: "" });
+      expect(() =>
+        hashFor({ os: "ios", form: "phone" }, { run, env: {} }),
+      ).toThrow("Invalid fingerprint JSON");
+    },
+  );
+
   it("throws when sources has no expoConfig entry", () => {
     const run: RunProcess = () => ({
       status: 0,
