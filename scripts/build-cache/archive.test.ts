@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import {
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -63,7 +64,8 @@ it("preserves executable modes, long PAX names and confined relative links", asy
   const root = join(dir, "Client.app");
   mkdirSync(root);
   const long = "a".repeat(125);
-  writeFileSync(join(root, long), "contents", { mode: 0o755 });
+  writeFileSync(join(root, long), "contents");
+  chmodSync(join(root, long), 0o755);
   symlinkSync(long, join(root, "link"));
   const bytes = execFileSync(
     "tar",
