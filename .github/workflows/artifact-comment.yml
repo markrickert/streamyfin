@@ -430,7 +430,18 @@ jobs:
 
             // Build comment body with progressive status for individual builds
             let commentBody = `## 🔧 Build Status for PR #${pr.number}\n\n`;
-            commentBody += `🔗 **Commit**: [\`${targetCommitSha.substring(0, 7)}\`](https://github.com/${context.repo.owner}/${context.repo.repo}/commit/${targetCommitSha})\n\n`;            // Progressive build status and downloads table
+            commentBody += `🔗 **Commit**: [\`${targetCommitSha.substring(0, 7)}\`](https://github.com/${context.repo.owner}/${context.repo.repo}/commit/${targetCommitSha})\n\n`;
+
+            // GitHub keeps the comment's posted date, so say when the builds last finished.
+            const lastFinished = Object.values(buildStatuses)
+              .map(status => status.completed_at)
+              .filter(Boolean)
+              .sort()
+              .pop();
+            const lastBuilt = new Date(lastFinished ?? Date.now()).toISOString().slice(0, 16).replace('T', ' ');
+            commentBody += `🕒 **Last build finished**: ${lastBuilt} UTC\n\n`;
+
+            // Progressive build status and downloads table
             commentBody += `### 📦 Build Artifacts\n\n`;
             commentBody += `| Platform | Device | Status | Build | Fingerprint | Download |\n`;
             commentBody += `|----------|--------|--------|-------|-------------|---------|\n`;
