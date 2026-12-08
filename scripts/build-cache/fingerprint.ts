@@ -4,6 +4,7 @@
  * This file is the single owner of the Android ignore paths passed to
  * `@expo/fingerprint` so CI and local tooling never compute different hashes.
  */
+import { FINGERPRINT_TIMEOUT_MS } from "../../constants/BuildCache";
 import {
   childEnvironment,
   defaultRun,
@@ -48,6 +49,7 @@ export const hashFor = (
   const result = run("node", args, {
     cwd,
     env: { ...childEnvironment(baseEnv), EXPO_TV: form === "tv" ? "1" : "0" },
+    timeout: FINGERPRINT_TIMEOUT_MS,
   });
   if (result.status !== 0) {
     const detail = result.stderr.trim() || `exit ${String(result.status)}`;

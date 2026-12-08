@@ -173,10 +173,10 @@ export const runCli = async (
 if (require.main === module) {
   runCli(process.argv.slice(2))
     .then((code) => {
-      process.exit(code);
+      process.exitCode = code;
     })
     .catch((error) => {
       process.stderr.write(`${errorMessage(error)}\n`);
-      process.exit(1);
+      process.exitCode = 1;
     });
 }

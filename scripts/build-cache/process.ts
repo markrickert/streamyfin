@@ -39,6 +39,7 @@ export const defaultRun: RunProcess = (command, args, options) => {
     encoding: "utf8",
     maxBuffer: MAX_PROCESS_BUFFER_BYTES,
     timeout: options.timeout,
+    killSignal: "SIGKILL",
   });
   const rawStderr = result.stderr ?? "";
   const errorMessage = result.error?.message;
@@ -46,8 +47,10 @@ export const defaultRun: RunProcess = (command, args, options) => {
     errorMessage && !rawStderr.includes(errorMessage)
       ? [rawStderr, errorMessage].filter((part) => part.length > 0).join("\n")
       : rawStderr;
+  // A child that exits 0 after a timeout or spawn error must not read as success.
+  const status = result.error && result.status === 0 ? null : result.status;
   return {
-    status: result.status,
+    status,
     stdout: result.stdout ?? "",
     stderr,
   };

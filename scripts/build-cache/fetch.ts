@@ -29,6 +29,7 @@ import {
   DEFAULT_MAX_CACHE_GB,
   DEFAULT_REPO,
   DOWNLOAD_TIMEOUT_MS,
+  GH_TOKEN_TIMEOUT_MS,
   MAX_DOWNLOAD_BYTES,
   MAX_REDIRECTS,
   TEMP_ENTRY_TTL_MS,
@@ -142,6 +143,7 @@ const resolveToken = (
   try {
     const gh = run("gh", ["auth", "token", "--hostname", "github.com"], {
       env,
+      timeout: GH_TOKEN_TIMEOUT_MS,
     });
     const token = gh.stdout.trim();
     if (gh.status === 0 && token) return { token, source: "gh auth token" };
@@ -184,12 +186,26 @@ const directorySize = (dir: string): number => {
 // A lease names its owner by PID. One left behind pins its entry while a later
 // process reuses that PID, so a process releases its leases when it exits.
 const heldLeases = new Set<string>();
+let exitHookInstalled = false;
 const holdLease = (lease: string) => {
-  if (!heldLeases.size)
+  if (!exitHookInstalled) {
+    exitHookInstalled = true;
     process.once("exit", () => {
-      for (const held of heldLeases) rmSync(held, { force: true });
+      for (const held of heldLeases) {
+        try {
+          rmSync(held, { force: true });
+        } catch {}
+      }
     });
+  }
   heldLeases.add(lease);
+};
+// A lease that cannot be removed stays held, so the exit hook retries it.
+const dropLease = (lease: string) => {
+  try {
+    rmSync(lease, { force: true });
+    heldLeases.delete(lease);
+  } catch {}
 };
 
 const statIdentity = (stat: Stats) => `${stat.dev}:${stat.ino}`;
@@ -455,19 +471,24 @@ function cached(
     } catch {}
     return null;
   }
+  const lease = join(dir, `.pid-${process.pid}`);
+  // An earlier hit in this process may hold the same lease; a miss must keep it.
+  const alreadyHeld = heldLeases.has(lease);
   try {
-    const lease = join(dir, `.pid-${process.pid}`);
     writeFileSync(lease, "");
     holdLease(lease);
     if (
       readdirSync(dir).some(liveRetirement) ||
       identity(dir) !== original ||
       !existsSync(lease)
-    )
+    ) {
+      if (!alreadyHeld) dropLease(lease);
       return null;
+    }
     touchEntry(dir, (deps.now ?? Date.now)());
     return binary;
   } catch {
+    if (!alreadyHeld) dropLease(lease);
     return null;
   }
 }

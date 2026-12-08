@@ -7,6 +7,10 @@ export const DOWNLOAD_PROGRESS_INTERVAL_MS = 2_000;
 export const DOWNLOAD_PROGRESS_PERCENT = 10;
 // An unresponsive device must let cache lookup fall back to a local build.
 export const ADB_PROBE_TIMEOUT_MS = 5_000;
+// A stuck `gh` must let cache lookup fall back to a local build.
+export const GH_TOKEN_TIMEOUT_MS = 5_000;
+// A stuck fingerprint run must let Expo fall back to a local build.
+export const FINGERPRINT_TIMEOUT_MS = 2 * 60 * 1000;
 export const MAX_ARCHIVE_MEMBERS = 100_000;
 export const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const DEFAULT_MAX_CACHE_GB = 10;
