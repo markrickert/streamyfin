@@ -43,6 +43,28 @@ function readOptional(path: string) {
   }
 }
 
+// Java continues a property line that ends in a backslash, never a comment.
+function joinContinuations(text: string): string {
+  const lines: string[] = [];
+  let pending: string | null = null;
+  for (const physical of text.split(/\r?\n/)) {
+    if (pending === null && /^[ \t\f]*[#!]/.test(physical)) {
+      lines.push("");
+      continue;
+    }
+    const piece: string =
+      pending === null ? physical : physical.replace(/^[ \t]*/, "");
+    if (piece.endsWith("\\")) {
+      pending = (pending ?? "") + piece.slice(0, -1);
+    } else {
+      lines.push((pending ?? "") + piece);
+      pending = null;
+    }
+  }
+  if (pending !== null) lines.push(pending);
+  return lines.join("\n");
+}
+
 function gradleProperty(
   root: string,
   projectDir: string,
@@ -60,11 +82,11 @@ function gradleProperty(
     env.GRADLE_USER_HOME || join(homedir(), ".gradle"),
   ]) {
     if (!dir) continue;
-    const text = readOptional(join(dir, "gradle.properties"))
-      .replace(/\\\r?\n[ \t]*/g, "")
-      .replace(/\\u([0-9a-f]{4})/gi, (_, hex: string) =>
-        String.fromCharCode(Number.parseInt(hex, 16)),
-      );
+    const text = joinContinuations(
+      readOptional(join(dir, "gradle.properties")),
+    ).replace(/\\u([0-9a-f]{4})/gi, (_, hex: string) =>
+      String.fromCharCode(Number.parseInt(hex, 16)),
+    );
     for (const line of text.split(/\r?\n/)) {
       const pair = line.trim().match(/^([^#!\s:=]+)(?:\s*[=:]\s*|\s+)(.*)$/);
       // Java drops the backslash before a character that is no escape, so

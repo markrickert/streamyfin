@@ -434,12 +434,14 @@ jobs:
 
             // GitHub keeps the comment's posted date, so say when the builds last finished.
             const lastFinished = Object.values(buildStatuses)
+              .filter(status => status.status === 'completed' && status.completed_at)
               .map(status => status.completed_at)
-              .filter(Boolean)
               .sort()
               .pop();
-            const lastBuilt = new Date(lastFinished ?? Date.now()).toISOString().slice(0, 16).replace('T', ' ');
-            commentBody += `🕒 **Last build finished**: ${lastBuilt} UTC\n\n`;
+            const lastBuilt = lastFinished
+              ? `${new Date(lastFinished).toISOString().slice(0, 16).replace('T', ' ')} UTC`
+              : 'pending';
+            commentBody += `🕒 **Last build finished**: ${lastBuilt}\n\n`;
 
             // Progressive build status and downloads table
             commentBody += `### 📦 Build Artifacts\n\n`;

@@ -992,6 +992,53 @@ describe("local build-cache producers", () => {
       }
     },
   );
+  it("says the build finish time is pending while no build has finished", async () => {
+    const script = runOf(
+      readWorkflow("artifact-comment.yml"),
+      "🔍 Get PR and Artifacts",
+      "script",
+    );
+    const createComment = jest.fn();
+    await runInNewContext(`(async () => {\n${script}\n})()`, {
+      core: { warning: jest.fn() },
+      context: {
+        eventName: "pull_request",
+        payload: {
+          repository: { id: 123 },
+          pull_request: { number: 1, head: { sha: "abc1234" } },
+        },
+        repo: { owner: "org", repo: "app" },
+      },
+      github: {
+        paginate: jest.fn(async () => []),
+        rest: {
+          actions: {
+            listArtifactsForRepo: jest.fn(),
+            listWorkflowRunsForRepo: () => ({
+              data: {
+                workflow_runs: [
+                  {
+                    id: 20,
+                    name: "Build Apps",
+                    status: "in_progress",
+                    updated_at: "2026-12-02T09:00:00Z",
+                    html_url: "https://github.com/org/app/actions/runs/20",
+                  },
+                ],
+              },
+            }),
+            listJobsForWorkflowRun: () => ({ data: { jobs: [] } }),
+            listWorkflowRunArtifacts: () => ({ data: { artifacts: [] } }),
+            listWorkflowRuns: () => ({ data: { workflow_runs: [] } }),
+          },
+          issues: { listComments: () => ({ data: [] }), createComment },
+        },
+      },
+    });
+    const body: string = createComment.mock.calls[0][0].body;
+    expect(body).toContain("🕒 **Last build finished**: pending");
+    expect(body).not.toContain("2026-12-02 09:00");
+  });
   it("publishes the development rows and the newest trusted development downloads when one lookup fails", async () => {
     const hashes = {
       "ios-phone": "a".repeat(40),

@@ -92,6 +92,10 @@ const octal = (value: string) => {
   return Number.parseInt(value, 8);
 };
 
+// Only these attributes change how a member is extracted; keeping the rest would
+// be copied again for every member.
+const CONSUMED_PAX_KEYS = new Set(["path", "size", "linkpath"]);
+
 // PAX lengths count bytes, including the decimal length, space and final newline.
 function pax(data: Buffer) {
   const attributes: Record<string, string> = Object.create(null);
@@ -115,7 +119,8 @@ function pax(data: Buffer) {
       record.startsWith("SCHILY.filetype")
     )
       throw new Error("Unsupported PAX record");
-    attributes[record.slice(0, eq)] = record.slice(eq + 1);
+    const key = record.slice(0, eq);
+    if (CONSUMED_PAX_KEYS.has(key)) attributes[key] = record.slice(eq + 1);
     offset = end;
   }
   return attributes;

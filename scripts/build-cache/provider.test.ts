@@ -359,6 +359,14 @@ it.each(["tru\\e", "1\\"])(
     expect(argsSeen).toEqual([]);
   },
 );
+it("does not continue a Gradle comment onto the property after it", async () => {
+  writeFileSync(
+    join(root, "android/gradle.properties"),
+    "# a comment that ends with a backslash \\\nstreamyfinFakeCastDevices=true\n",
+  );
+  expect(await calculateFingerprintHash(props())).toBeNull();
+  expect(argsSeen).toEqual([]);
+});
 it("bypasses an escaped Gradle fake Cast key", async () => {
   writeFileSync(
     join(root, "android/gradle.properties"),
