@@ -110,9 +110,18 @@ const errorCode = (error: unknown): string | undefined => {
   return undefined;
 };
 
+// Prune only reaps directories that carry the ownership marker, so an
+// interrupted removal must never delete it before the rest of the entry.
+const rmEntry = (target: string) => {
+  for (const name of readdirSync(target))
+    if (name !== CACHE_ENTRY_MARKER)
+      rmSync(join(target, name), { recursive: true, force: true });
+  rmSync(target, { recursive: true, force: true });
+};
+
 const safeRm = (target: string) => {
   try {
-    rmSync(target, { recursive: true, force: true });
+    rmEntry(target);
   } catch {
     // Best-effort cleanup; prune() reaps leaked .tmp-*/.trash-* entries later.
   }
@@ -249,7 +258,7 @@ const removePruneEntry = (
   try {
     const trash = retire(entryPath, expected);
     if (!trash) return "failed";
-    rmSync(trash, { recursive: true, force: true });
+    rmEntry(trash);
     removed.push(entryName);
     return "removed";
   } catch (error) {

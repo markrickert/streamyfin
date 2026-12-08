@@ -179,6 +179,31 @@ describe("prune", () => {
     ]);
   });
 
+  it("keeps the ownership marker until the rest of a leaked entry is gone", () => {
+    const hourMs = 60 * 60 * 1000;
+    createEntry(".trash-half", 100, 2 * hourMs);
+    const realRm = fs.rmSync;
+    const remove = jest.spyOn(fs, "rmSync");
+    remove.mockImplementation(((path, options) => {
+      if (String(path).endsWith("app.apk")) throw new Error("EIO");
+      return realRm(path, options);
+    }) as typeof fs.rmSync);
+    try {
+      const result = prune({ cacheDir, env: {}, now: () => nowMs });
+      expect(result.removed).toEqual([]);
+    } finally {
+      remove.mockRestore();
+    }
+    // Prune renames the entry to a fresh .trash-* before deleting it.
+    const [leftover] = readdirSync(cacheDir);
+    expect(existsSync(join(cacheDir, leftover, CACHE_ENTRY_MARKER))).toBe(true);
+    const old = (nowMs - 2 * hourMs) / 1000;
+    utimesSync(join(cacheDir, leftover), old, old);
+    expect(prune({ cacheDir, env: {}, now: () => nowMs }).removed).toEqual([
+      leftover,
+    ]);
+  });
+
   it("removes .tmp-* and .trash-* entries older than 1 hour while keeping newer ones and counting cache entries", () => {
     const hourMs = 60 * 60 * 1000;
 
