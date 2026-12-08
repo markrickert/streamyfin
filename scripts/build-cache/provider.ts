@@ -266,7 +266,12 @@ function inspectProduct(path: string, v: Variant, root: string) {
     ["verify", "--print-certs", path],
     root,
   );
-  if (!/Signer #1 certificate SHA-256 digest: [a-f0-9]{64}/i.test(certs))
+  // build-tools before 37 print "Signer #1 certificate", 37 prints "V2 Signer: certificate".
+  if (
+    !/(?:Signer #1|V\d Signer:) certificate SHA-256 digest: [a-f0-9]{64}/i.test(
+      certs,
+    )
+  )
     throw new Error("Invalid APK signature");
   return Array.from(
     (badging.match(/^native-code:(.*)$/m)?.[1] ?? "").matchAll(/'([^']+)'/g),

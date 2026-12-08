@@ -25,6 +25,7 @@ const hash = "a".repeat(40);
 let root: string;
 let argsSeen: string[];
 let signature: string;
+let signerLabel: string;
 const props = (opts = {}) => ({
   platform: "android" as const,
   projectRoot: root,
@@ -58,6 +59,7 @@ beforeEach(() => {
   writeManifest();
   argsSeen = [];
   signature = "a".repeat(64);
+  signerLabel = "Signer #1";
   jest.spyOn(console, "info").mockImplementation(() => {});
 
   jest.spyOn(proc, "defaultRun").mockImplementation((cmd, args, opts) => {
@@ -88,7 +90,7 @@ beforeEach(() => {
     else if (cmd.endsWith("aapt2"))
       stdout = `package: name='${expo.android.package}'\napplication-debuggable\nnative-code: 'x86_64'`;
     else if (cmd.endsWith("apksigner"))
-      stdout = `Signer #1 certificate SHA-256 digest: ${signature}`;
+      stdout = `${signerLabel} certificate SHA-256 digest: ${signature}`;
     else throw new Error(`unexpected command ${cmd}`);
     return { status: 0, stdout, stderr: "" };
   });
@@ -125,6 +127,12 @@ it("reports a disk hit through the final Expo decision", async () => {
     "[build cache] debug bundle: loads from Metro",
     `[build cache] using cached build ${apk}`,
   ]);
+});
+
+it("accepts the signer line that build-tools 37 prints", async () => {
+  signerLabel = "V2 Signer:";
+  const apk = seedCiProduct("android-phone-debug-device-debugkey");
+  expect(await lookup(props())).toBe(apk);
 });
 
 it("reports a GitHub hit from candidate selection through download and extraction", async () => {
