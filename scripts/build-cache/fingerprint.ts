@@ -64,6 +64,9 @@ export const hashFor = (
   } catch {
     throw new Error("Invalid fingerprint JSON");
   }
+  if (!parsed || typeof parsed !== "object") {
+    throw new Error("Invalid fingerprint JSON");
+  }
   const hasExpoConfig =
     Array.isArray(parsed.sources) &&
     parsed.sources.some((source) => source?.id === "expoConfig");
