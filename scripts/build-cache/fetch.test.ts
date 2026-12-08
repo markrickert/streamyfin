@@ -15,6 +15,7 @@ import { basename, dirname, join } from "node:path";
 import JSZip from "jszip";
 import {
   CACHE_ENTRY_MARKER,
+  GH_TOKEN_TIMEOUT_MS,
   MAX_DOWNLOAD_BYTES,
 } from "../../constants/BuildCache";
 import {
@@ -563,6 +564,60 @@ describe("binary lookup and publication", () => {
       once.mockRestore();
     }
   });
+  it("keeps releasing leases at exit when one removal fails", async () => {
+    const once = jest.spyOn(process, "once").mockImplementation(() => process);
+    let fresh!: typeof import("./fetch");
+    jest.isolateModules(() => {
+      fresh = require("./fetch");
+    });
+    try {
+      const first = dirname(seedCi("x86_64"));
+      const otherHash = "c".repeat(40);
+      const second = join(
+        deps.cacheDir!,
+        `streamyfin_streamyfin--${artifactName(apkVariant, otherHash)}`,
+      );
+      fs.cpSync(first, second, { recursive: true });
+      await fresh.fetchVariant(apkVariant, hash, deps);
+      await fresh.fetchVariant(apkVariant, otherHash, deps);
+      const onExit = once.mock.calls.find(
+        ([event]) => String(event) === "exit",
+      )?.[1];
+      const remove = jest.spyOn(fs, "rmSync").mockImplementationOnce(() => {
+        throw new Error("EBUSY");
+      });
+      try {
+        expect(() => (onExit as () => void)()).not.toThrow();
+      } finally {
+        remove.mockRestore();
+      }
+      const left = [first, second].filter((entry) =>
+        existsSync(join(entry, `.pid-${process.pid}`)),
+      );
+      expect(left).toHaveLength(1);
+    } finally {
+      once.mockRestore();
+    }
+  });
+  it("drops a lease it just took when the entry turns out to be retired", async () => {
+    const entry = dirname(seedCi("x86_64"));
+    const lease = join(entry, `.pid-${process.pid}`);
+    const read = fs.readdirSync;
+    const scan = jest
+      .spyOn(fs, "readdirSync")
+      .mockImplementation((path, opts) => {
+        if (path === entry && existsSync(lease))
+          writeFileSync(join(entry, `.retire-${process.pid}-x`), "");
+        return read(path, opts);
+      });
+    try {
+      const result = await fetchVariant(apkVariant, hash, deps);
+      expect(result.path).toBeNull();
+      expect(existsSync(lease)).toBe(false);
+    } finally {
+      scan.mockRestore();
+    }
+  });
   it.each(["distinct", "reused"])(
     "misses when a replacement has a %s directory identity and lacks the reader lease",
     async (identity) => {
@@ -612,7 +667,7 @@ describe("binary lookup and publication", () => {
     expect(run).toHaveBeenCalledWith(
       "gh",
       ["auth", "token", "--hostname", "github.com"],
-      { env },
+      { env, timeout: GH_TOKEN_TIMEOUT_MS },
     );
     expect(result.path).toBeNull();
   });

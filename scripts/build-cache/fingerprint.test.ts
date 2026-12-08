@@ -1,3 +1,4 @@
+import { FINGERPRINT_TIMEOUT_MS } from "../../constants/BuildCache";
 import { hashFor } from "./fingerprint";
 import { defaultRun, type RunProcess, repoRoot } from "./process";
 
@@ -8,6 +9,17 @@ const validOutput = (hash = "a".repeat(40)) =>
   });
 
 describe("hashFor", () => {
+  it("bounds the fingerprint subprocess so a stuck run falls back", () => {
+    let seenTimeout: number | undefined;
+    const run: RunProcess = (_cmd, _args, { timeout }) => {
+      seenTimeout = timeout;
+      return { status: 0, stdout: validOutput(), stderr: "" };
+    };
+
+    hashFor({ os: "ios", form: "phone" }, { run, env: {} });
+    expect(seenTimeout).toBe(FINGERPRINT_TIMEOUT_MS);
+  });
+
   it("sets EXPO_TV=0 for phone and EXPO_TV=1 for tv", () => {
     const seenEnv: Array<string | undefined> = [];
     const run: RunProcess = (_cmd, _args, { env }) => {
