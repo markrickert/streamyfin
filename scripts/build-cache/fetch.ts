@@ -219,14 +219,21 @@ const dropLease = (lease: string) => {
 
 const statIdentity = (stat: Stats) => `${stat.dev}:${stat.ino}`;
 const identity = (path: string) => statIdentity(lstatSync(path));
+const readLastUsedMs = (entryPath: string) =>
+  lstatSync(join(entryPath, CACHE_ENTRY_MARKER)).mtimeMs;
 const liveLease = (name: string) =>
   name.startsWith(".pid-") && ownerAlive(Number(name.slice(5)));
 const liveRetirement = (name: string) =>
   name.startsWith(".retire-") && ownerAlive(Number(name.split("-")[1]));
+const recentlyUsed = Symbol("recently used");
 
 // Readers publish a PID before checking for retirement. Retiring processes
 // announce themselves first, then check readers and competing retirees.
-function retire(path: string, expected: string) {
+function retire(
+  path: string,
+  expected: string,
+  keepIfFresh?: () => boolean,
+): string | typeof recentlyUsed | null {
   const marker = `.retire-${process.pid}-${randomUUID()}`;
   const claim = join(path, marker);
   writeFileSync(claim, "", { flag: "wx" });
@@ -239,6 +246,8 @@ function retire(path: string, expected: string) {
       )
     )
       return null;
+    // An Expo run can refresh the marker and release its lease before this check.
+    if (keepIfFresh?.()) return recentlyUsed;
     const trash = join(dirname(path), `.trash-${randomUUID()}`);
     renameSync(path, trash);
     rmSync(join(trash, marker), { force: true });
@@ -254,9 +263,11 @@ const removePruneEntry = (
   expected: string,
   removed: string[],
   skipped: PruneSkippedEntry[],
-): "removed" | "missing" | "failed" => {
+  keepIfFresh?: () => boolean,
+): "removed" | "missing" | "failed" | "kept" => {
   try {
-    const trash = retire(entryPath, expected);
+    const trash = retire(entryPath, expected, keepIfFresh);
+    if (trash === recentlyUsed) return "kept";
     if (!trash) return "failed";
     rmEntry(trash);
     removed.push(entryName);
@@ -354,7 +365,7 @@ export const prune = (deps: Partial<FetchDeps> = {}): PruneResult => {
         continue;
       }
       // Directory scans can advance atime. Only a cache hit should renew an entry.
-      lastUsedMs = lstatSync(marker).mtimeMs;
+      lastUsedMs = readLastUsedMs(entryPath);
       size = directorySize(entryPath);
     } catch (error) {
       const code = errorCode(error);
@@ -382,9 +393,15 @@ export const prune = (deps: Partial<FetchDeps> = {}): PruneResult => {
         entry.identity,
         removed,
         skipped,
+        () => {
+          entry.lastUsedMs = readLastUsedMs(entry.path);
+          return nowMs - entry.lastUsedMs <= CACHE_TTL_MS;
+        },
       );
       if (outcome === "removed") {
         freedBytes += entry.size;
+      } else if (outcome === "kept") {
+        live.push(entry);
       } else if (outcome === "failed") {
         unremovableBytes += entry.size;
       }
@@ -449,13 +466,16 @@ function cached(
   deps: FetchDeps,
   report: Report,
 ) {
-  if (
-    !existsSync(dir) ||
-    !lstatSync(dir).isDirectory() ||
-    !existsSync(join(dir, CACHE_ENTRY_MARKER))
-  )
-    return null;
-  const original = identity(dir);
+  let original: string;
+  try {
+    const stat = lstatSync(dir);
+    if (!stat.isDirectory()) return null;
+    statSync(join(dir, CACHE_ENTRY_MARKER));
+    original = statIdentity(stat);
+  } catch (error) {
+    if (errorCode(error) === "ENOENT") return null;
+    throw error;
+  }
   const binary = join(dir, `Streamyfin.${variant.kind}`);
   try {
     const actual = slices(binary, variant, deps);

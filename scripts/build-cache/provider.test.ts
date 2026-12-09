@@ -348,6 +348,15 @@ it("follows Gradle project-property precedence for fake Cast", async () => {
     '"-Dorg.gradle.project.streamyfinFakeCastDevices=false"';
   expect(await calculateFingerprintHash(props())).toBe(hash);
 });
+it("does not let a subproject system property mask the fake Cast environment setting", async () => {
+  product(
+    join(root, "modules/mpv-player/android/gradle.properties"),
+    "systemProp.org.gradle.project.streamyfinFakeCastDevices=false\n",
+  );
+  process.env.ORG_GRADLE_PROJECT_streamyfinFakeCastDevices = "true";
+  expect(await calculateFingerprintHash(props())).toBeNull();
+  expect(argsSeen).toEqual([]);
+});
 it.each(["tru\\e", "1\\"])(
   "bypasses an escaped Gradle fake Cast value %j",
   async (value) => {

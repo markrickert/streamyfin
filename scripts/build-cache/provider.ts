@@ -73,14 +73,15 @@ function gradleProperty(
   const env = process.env;
   const systemKey = `org.gradle.project.${key}`;
   const properties = new Map<string, string>();
+  const systemProperties = new Map<string, string>();
   // Gradle merges the installation and root defaults, the subproject, then
   // user-home properties. Environment and JVM project properties override them.
-  for (const dir of [
-    env.GRADLE_HOME,
-    join(root, "android"),
-    join(root, projectDir),
-    env.GRADLE_USER_HOME || join(homedir(), ".gradle"),
-  ]) {
+  for (const [dir, installsSystemProperties] of [
+    [env.GRADLE_HOME, true],
+    [join(root, "android"), true],
+    [join(root, projectDir), false],
+    [env.GRADLE_USER_HOME || join(homedir(), ".gradle"), true],
+  ] as const) {
     if (!dir) continue;
     const text = joinContinuations(
       readOptional(join(dir, "gradle.properties")),
@@ -91,18 +92,23 @@ function gradleProperty(
       const pair = line.trim().match(/^([^#!\s:=]+)(?:\s*[=:]\s*|\s+)(.*)$/);
       // Java drops the backslash before a character that is no escape, so
       // `streamyfinFakeCastDevice\s` names `streamyfinFakeCastDevices`.
-      if (pair)
-        properties.set(
-          pair[1].replace(
-            /\\(.)/g,
-            (_, c: string) => ({ t: "\t", n: "\n", r: "\r", f: "\f" })[c] ?? c,
-          ),
-          pair[2].trim(),
+      if (pair) {
+        const name = pair[1].replace(
+          /\\(.)/g,
+          (_, c: string) => ({ t: "\t", n: "\n", r: "\r", f: "\f" })[c] ?? c,
         );
+        if (name.startsWith("systemProp.")) {
+          // Gradle does not install system properties from subproject files.
+          if (installsSystemProperties)
+            systemProperties.set(name, pair[2].trim());
+        } else {
+          properties.set(name, pair[2].trim());
+        }
+      }
     }
   }
   let value =
-    properties.get(`systemProp.${systemKey}`) ??
+    systemProperties.get(`systemProp.${systemKey}`) ??
     env[`ORG_GRADLE_PROJECT_${key}`] ??
     properties.get(key);
   const jvmOptions = [
