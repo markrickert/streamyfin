@@ -299,6 +299,35 @@ describe("prune", () => {
     }
   });
 
+  it("keeps an expired entry whose last-used marker was refreshed while pruning", () => {
+    createEntry("expired-entry", 100, 8 * dayMs);
+    const entry = join(cacheDir, "expired-entry");
+    const marker = join(entry, CACHE_ENTRY_MARKER);
+    const write = fs.writeFileSync;
+    const claim = jest
+      .spyOn(fs, "writeFileSync")
+      .mockImplementation((path, data, opts) => {
+        if (basename(String(path)).startsWith(".retire-")) {
+          // Expo used the entry and released its lease before prune claimed it.
+          const fresh = nowMs / 1000;
+          utimesSync(marker, fresh, fresh);
+        }
+        write(path, data, opts);
+      });
+    try {
+      const result = prune({ cacheDir, env: {}, now: () => nowMs });
+      expect(result).toEqual({
+        removed: [],
+        freedBytes: 0,
+        remainingBytes: 100,
+        skipped: [],
+      });
+      expect(existsSync(join(entry, "app.apk"))).toBe(true);
+    } finally {
+      claim.mockRestore();
+    }
+  });
+
   it("enforces the default 10 GB cap when STREAMYFIN_BUILD_CACHE_MAX_GB is unset", () => {
     const sixGb = 6 * 1024 * 1024 * 1024;
 
@@ -547,6 +576,25 @@ describe("binary lookup and publication", () => {
       expect(log).toHaveBeenCalledWith(
         `[build cache] disk cache hit from ${fork}`,
       );
+    });
+    it("uses the origin disk entry when the upstream entry disappears during lookup", async () => {
+      deps.env = {};
+      const entry = dirname(seedCi("x86_64"));
+      const saved = seedCi("x86_64", "contributor_client");
+      const stat = fs.lstatSync;
+      const disappearing = jest.spyOn(fs, "lstatSync").mockImplementation(((
+        path,
+        options,
+      ) => {
+        if (path === entry) fs.renameSync(entry, join(dir, "retired-upstream"));
+        return stat(path, options);
+      }) as typeof fs.lstatSync);
+      try {
+        expect((await fetchVariant(apkVariant, hash, deps)).path).toBe(saved);
+        expect(http).not.toHaveBeenCalled();
+      } finally {
+        disappearing.mockRestore();
+      }
     });
     it("replaces both the disk and GitHub candidate lists with the override", async () => {
       seedCi("x86_64");
