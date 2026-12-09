@@ -43,7 +43,7 @@ function readOptional(path: string) {
   }
 }
 
-// Java continues a property line that ends in a backslash, never a comment.
+// Java continues a property line after an odd number of backslashes, never a comment.
 function joinContinuations(text: string): string {
   const lines: string[] = [];
   let pending: string | null = null;
@@ -54,7 +54,9 @@ function joinContinuations(text: string): string {
     }
     const piece: string =
       pending === null ? physical : physical.replace(/^[ \t]*/, "");
-    if (piece.endsWith("\\")) {
+    let backslashStart = piece.length;
+    while (piece[backslashStart - 1] === "\\") backslashStart--;
+    if ((piece.length - backslashStart) % 2 === 1) {
       pending = (pending ?? "") + piece.slice(0, -1);
     } else {
       lines.push((pending ?? "") + piece);

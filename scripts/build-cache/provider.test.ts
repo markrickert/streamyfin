@@ -376,6 +376,25 @@ it("does not continue a Gradle comment onto the property after it", async () => 
   expect(await calculateFingerprintHash(props())).toBeNull();
   expect(argsSeen).toEqual([]);
 });
+it.each(["unrelated=literal\\\\", "unrelated=\\\n  literal\\\\"])(
+  "detects Gradle fake Cast after a property ending in escaped backslashes %j",
+  async (property) => {
+    writeFileSync(
+      join(root, "android/gradle.properties"),
+      `${property}\nstreamyfinFakeCastDevices=true\n`,
+    );
+    expect(await calculateFingerprintHash(props())).toBeNull();
+    expect(argsSeen).toEqual([]);
+  },
+);
+it("detects a Gradle fake Cast key split across continued lines", async () => {
+  writeFileSync(
+    join(root, "android/gradle.properties"),
+    "streamyfinFake\\\n  CastDevi\\\n  ces=true\n",
+  );
+  expect(await calculateFingerprintHash(props())).toBeNull();
+  expect(argsSeen).toEqual([]);
+});
 it("bypasses an escaped Gradle fake Cast key", async () => {
   writeFileSync(
     join(root, "android/gradle.properties"),
