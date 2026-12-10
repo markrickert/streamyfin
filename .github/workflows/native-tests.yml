@@ -1,16 +1,20 @@
 name: 🧪 Native tests
 
 # Unit tests of the native modules (JUnit under modules/*/android/src/test), one Gradle task
-# per module that has some: workflows.test.ts fails when one is left out, and the standalone
-# Swift checks (scripts/ios/test-*.sh) on macOS. They only run when a module, a check or the
-# receiver vectors they replay change: the Android project has to be generated first, which
-# costs minutes.
+# per module that has some: workflows.test.ts fails when one is left out, plus the standalone
+# Swift checks (scripts/ios/test-*.sh) on macOS. Pull requests and merge queue entries run
+# them only when a module, a check or the receiver vectors they replay change: generating
+# the Android project costs minutes. A push to develop skips the Swift checks; its Android
+# run exists to save the Gradle cache that pull requests restore, so a bun.lock change runs
+# it too.
 
 on:
   pull_request:
     branches: [develop, master]
   merge_group:
     types: [checks_requested]
+  push:
+    branches: [develop]
   workflow_dispatch:
 
 permissions:
@@ -18,7 +22,8 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push or manual run must not cancel a push that is saving the Gradle cache.
+  cancel-in-progress: ${{ github.event_name != 'push' && github.event_name != 'workflow_dispatch' }}
 
 jobs:
   changes:
@@ -26,6 +31,7 @@ jobs:
     runs-on: ubuntu-26.04
     outputs:
       modules: ${{ steps.filter.outputs.modules }}
+      lockfile: ${{ steps.filter.outputs.lockfile }}
     steps:
       - name: 📥 Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -45,11 +51,15 @@ jobs:
               - 'scripts/ios/**'
               - 'e2e/fixtures/receiver-protocol/**'
               - '.github/workflows/native-tests.yml'
+            lockfile:
+              - 'bun.lock'
 
   android-unit:
     name: 🤖 Android module unit tests
     needs: changes
-    if: needs.changes.outputs.modules == 'true' || github.event_name == 'workflow_dispatch'
+    if: >-
+      needs.changes.outputs.modules == 'true' || github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && needs.changes.outputs.lockfile == 'true')
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     steps:
@@ -80,14 +90,19 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-${{ runner.arch }}-bun-
 
-      - name: 💾 Cache Gradle global
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Exact cache hits are not saved again, so test-only dependencies need their
+      # own key; the release cache remains a fallback that seeds it. bun.lock is part
+      # of the key because the installed packages pin Gradle dependency versions.
+      - name: 💾 Restore Gradle global
+        id: gradle-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches/modules-2
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-${{ runner.arch }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-unit-gradle-${{ hashFiles('bun.lock', '**/*.gradle*', '**/gradle-wrapper.properties') }}
           restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-unit-gradle-
             ${{ runner.os }}-${{ runner.arch }}-gradle-
 
       - name: 📦 Install dependencies
@@ -96,15 +111,30 @@ jobs:
       - name: 🛠️ Generate project files
         run: bun run prebuild
 
+      # Maven Central rate-limits runners: the backoff below makes Gradle 9.4.1 wait
+      # 10s then 20s instead of 1s then 2s. Internal property: recheck on Gradle upgrades.
       - name: 🧪 Run the module unit tests
         working-directory: android
         run: |
           ./gradlew \
+            -Dorg.gradle.internal.repository.initial.backoff=10000 \
             :mpv-player:testDebugUnitTest \
             :exoplayer-player:testDebugUnitTest \
             :background-downloader:testDebugUnitTest \
             :hero-carousel:testDebugUnitTest \
             --no-daemon
+
+      # Only develop saves: a cache saved by a pull request or merge queue run is unusable
+      # elsewhere and evicts other caches. Reuse the restore key, as hashFiles would now
+      # also match the Gradle files under node_modules.
+      - name: 💾 Save Gradle global
+        if: github.event_name == 'push' && steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
 
       - name: 📤 Upload test reports
         if: failure()
@@ -120,7 +150,7 @@ jobs:
   ios-checks:
     name: 🍎 iOS standalone Swift checks
     needs: changes
-    if: needs.changes.outputs.modules == 'true' || github.event_name == 'workflow_dispatch'
+    if: github.event_name != 'push' && (needs.changes.outputs.modules == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: xcode-27
     timeout-minutes: 20
     steps:
