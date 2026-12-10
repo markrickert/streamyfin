@@ -14,7 +14,7 @@ on:
   merge_group:
     types: [checks_requested]
   push:
-    branches: [develop]
+    branches: [develop, ci-test/native-tests]
   workflow_dispatch:
 
 permissions:
