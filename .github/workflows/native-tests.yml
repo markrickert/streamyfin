@@ -9,6 +9,8 @@ name: 🧪 Native tests
 on:
   pull_request:
     branches: [develop, master]
+  push:
+    branches: [ci-test/native-tests]
   merge_group:
     types: [checks_requested]
   workflow_dispatch:
@@ -108,7 +110,7 @@ jobs:
             :exoplayer-player:testDebugUnitTest \
             :background-downloader:testDebugUnitTest \
             :hero-carousel:testDebugUnitTest \
-            --no-daemon
+            --no-daemon --info
 
       - name: 📤 Upload test reports
         if: failure()
