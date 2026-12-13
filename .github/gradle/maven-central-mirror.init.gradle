@@ -1,0 +1,29 @@
+// Maven Central answers runners from shared IP ranges with HTTP 429. Gradle disables the
+// repository after one failed request, so the build fails. Send every Maven Central
+// repository, plugin and buildscript ones included, to Google's mirror of Maven Central,
+// and point Robolectric's own downloads there too.
+// Pass it with `-I`: init scripts also apply to included builds.
+def central = ['https://repo.maven.apache.org/maven2', 'https://repo1.maven.org/maven2']
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+def redirect = { repository ->
+  if (repository instanceof MavenArtifactRepository && central.contains(repository.url.toString().replaceAll('/+$', ''))) {
+    repository.url = mirror
+  }
+}
+
+beforeSettings { settings ->
+  settings.pluginManagement.repositories.configureEach(redirect)
+  settings.dependencyResolutionManagement.repositories.configureEach(redirect)
+}
+
+allprojects {
+  buildscript.repositories.configureEach(redirect)
+  repositories.configureEach(redirect)
+
+  // Robolectric downloads its Android jars while the tests run, with its own resolver
+  // outside Gradle, and its default repository is Maven Central.
+  tasks.withType(Test).configureEach {
+    systemProperty 'robolectric.dependency.repo.url', mirror.replaceAll('/+$', '')
+  }
+}

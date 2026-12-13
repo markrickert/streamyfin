@@ -45,6 +45,7 @@ jobs:
               - 'scripts/ios/**'
               - 'e2e/fixtures/receiver-protocol/**'
               - '.github/workflows/native-tests.yml'
+              - '.github/gradle/**'
 
   android-unit:
     name: 🤖 Android module unit tests
@@ -96,10 +97,13 @@ jobs:
       - name: 🛠️ Generate project files
         run: bun run prebuild
 
+      # Maven Central rate-limits runners with HTTP 429. The init script sends every Maven
+      # Central repository to Google's mirror.
       - name: 🧪 Run the module unit tests
         working-directory: android
         run: |
           ./gradlew \
+            -I ../.github/gradle/maven-central-mirror.init.gradle \
             :mpv-player:testDebugUnitTest \
             :exoplayer-player:testDebugUnitTest \
             :background-downloader:testDebugUnitTest \
