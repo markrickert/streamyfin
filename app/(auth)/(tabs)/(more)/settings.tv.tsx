@@ -37,6 +37,7 @@ import {
   STILL_WATCHING_PRESET_ORDER,
   type StillWatchingPreset,
 } from "@/constants/StillWatching";
+import { TVPadding } from "@/constants/TVSizes";
 import { useMediaPreferences } from "@/hooks/useMediaPreferences";
 import { useTVOptionModal } from "@/hooks/useTVOptionModal";
 import { useTVUserSwitchModal } from "@/hooks/useTVUserSwitchModal";
@@ -884,7 +885,7 @@ export default function SettingsTV() {
       id: "switchUser",
       label: t("home.settings.switch_user.switch_user"),
       value: user?.Name || "-",
-      disabled: !hasOtherAccounts || isAnyModalOpen,
+      disabled: !hasOtherAccounts,
     },
 
     ...(syncPlayAvailable
@@ -1553,10 +1554,11 @@ export default function SettingsTV() {
       <TVSettingsListItem
         item={item}
         handlers={handlers}
+        disabled={isAnyModalOpen}
         ref={item.id === "switchUser" ? switchUserRowRef : undefined}
       />
     ),
-    [handlers],
+    [handlers, isAnyModalOpen],
   );
 
   return (
@@ -1570,7 +1572,7 @@ export default function SettingsTV() {
           contentContainerStyle={{
             paddingTop: contentTop,
             paddingBottom: insets.bottom + 60,
-            paddingHorizontal: insets.left + 80,
+            paddingHorizontal: insets.left + TVPadding.horizontal,
           }}
           showsVerticalScrollIndicator={false}
           // Off screen rows still hold their views once mounted: clipping

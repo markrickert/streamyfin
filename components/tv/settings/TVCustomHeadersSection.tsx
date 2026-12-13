@@ -35,8 +35,10 @@ const INTEGRATIONS: { key: IntegrationKey; label: string }[] = [
  */
 export function TVCustomHeadersSection({
   serverUrl,
+  disabled,
 }: {
   serverUrl?: string | null;
+  disabled?: boolean;
 }): React.ReactElement {
   const { t } = useTranslation();
   const typography = useScaledTVTypography();
@@ -74,7 +76,7 @@ export function TVCustomHeadersSection({
         headers={jellyfinHeaders}
         onHeadersChange={setJellyfinHeaders}
         onCommit={saveJellyfinHeaders}
-        disabled={!serverUrl}
+        disabled={disabled || !serverUrl}
       />
 
       {INTEGRATIONS.map(({ key, label }) => (
@@ -82,6 +84,7 @@ export function TVCustomHeadersSection({
           key={key}
           integrationKey={key}
           serviceLabel={label}
+          disabled={disabled}
         />
       ))}
     </>
@@ -91,9 +94,11 @@ export function TVCustomHeadersSection({
 function TVIntegrationHeaderEditor({
   integrationKey,
   serviceLabel,
+  disabled,
 }: {
   integrationKey: IntegrationKey;
   serviceLabel: string;
+  disabled?: boolean;
 }): React.ReactElement {
   const { t } = useTranslation();
   const { showOptions } = useTVOptionModal();
@@ -146,6 +151,7 @@ function TVIntegrationHeaderEditor({
             onSelect: (source) => save({ ...config, source }),
           })
         }
+        disabled={disabled}
       />
 
       {config.source === "jellyfin" ? (
@@ -164,6 +170,7 @@ function TVIntegrationHeaderEditor({
             setConfig((prev) => ({ ...prev, customHeaders }))
           }
           onCommit={(customHeaders) => save({ ...config, customHeaders })}
+          disabled={disabled}
         />
       ) : null}
 

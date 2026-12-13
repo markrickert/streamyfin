@@ -20,7 +20,9 @@ import {
  * The Auto settings of the TV settings page, as the phone has them in its
  * playback settings: Auto plays on TV as well.
  */
-export const TVAutoQualitySettings: React.FC = () => {
+export const TVAutoQualitySettings: React.FC<{ disabled?: boolean }> = ({
+  disabled,
+}) => {
   const { settings, updateSettings, pluginSettings } = useSettings();
   const { t, i18n } = useTranslation();
   const { showOptions } = useTVOptionModal();
@@ -66,6 +68,7 @@ export const TVAutoQualitySettings: React.FC = () => {
             (ratio) => updateSettings({ autoBitrateRatio: ratio }),
           )
         }
+        disabled={disabled}
         disabledByAdmin={pluginSettings?.autoBitrateRatio?.locked}
       />
       <TVSettingsOptionButton
@@ -80,6 +83,7 @@ export const TVAutoQualitySettings: React.FC = () => {
             (minutes) => updateSettings({ autoBitrateTtlMinutes: minutes }),
           )
         }
+        disabled={disabled}
         disabledByAdmin={pluginSettings?.autoBitrateTtlMinutes?.locked}
       />
       <TVSettingsOptionButton
@@ -94,18 +98,20 @@ export const TVAutoQualitySettings: React.FC = () => {
             (bitrate) => updateSettings({ autoBitrateInNetworkMin: bitrate }),
           )
         }
+        disabled={disabled}
         disabledByAdmin={pluginSettings?.autoBitrateInNetworkMin?.locked}
       />
       <TVSettingsToggle
         label={t("home.settings.quality.adapt")}
         value={settings.autoBitrateAdapt}
         onToggle={(autoBitrateAdapt) => updateSettings({ autoBitrateAdapt })}
+        disabled={disabled}
         disabledByAdmin={pluginSettings?.autoBitrateAdapt?.locked}
       />
       <TVSettingsOptionButton
         label={t("home.settings.quality.measure_now")}
         value={lastMeasure}
-        disabled={measuring}
+        disabled={disabled || measuring}
         onPress={() => void measure()}
       />
     </>

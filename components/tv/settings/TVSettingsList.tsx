@@ -200,7 +200,8 @@ const noteStyles = (
 const ApiKeyRow: React.FC<{
   item: TVSettingsApiKeyItem;
   handlers: TVSettingsHandlers;
-}> = ({ item, handlers }) => {
+  disabled?: boolean;
+}> = ({ item, handlers, disabled }) => {
   const [value, setValue] = useState(item.value);
   return (
     <TVSettingsTextInput
@@ -209,6 +210,7 @@ const ApiKeyRow: React.FC<{
       placeholder={item.placeholder}
       onChangeText={setValue}
       onBlur={() => handlers.onCommitApiKey(value)}
+      disabled={disabled}
       secureTextEntry
     />
   );
@@ -217,10 +219,12 @@ const ApiKeyRow: React.FC<{
 interface ItemProps {
   item: TVSettingsItem;
   handlers: TVSettingsHandlers;
+  /** Disables every focusable row the view renders; the page sets it while a modal overlay is up. */
+  disabled?: boolean;
 }
 
 const TVSettingsListItemView = React.forwardRef<ViewInstance, ItemProps>(
-  ({ item, handlers }, ref) => {
+  ({ item, handlers, disabled }, ref) => {
     const typography = useScaledTVTypography();
 
     switch (item.kind) {
@@ -244,7 +248,7 @@ const TVSettingsListItemView = React.forwardRef<ViewInstance, ItemProps>(
           <TVSettingsToggle
             label={item.label}
             value={item.value}
-            disabled={item.disabled}
+            disabled={disabled || item.disabled}
             disabledByAdmin={item.disabledByAdmin}
             onToggle={(value) =>
               handlers.onToggle(item.setting, item.media, value)
@@ -257,7 +261,7 @@ const TVSettingsListItemView = React.forwardRef<ViewInstance, ItemProps>(
             ref={ref}
             label={item.label}
             value={item.value}
-            disabled={item.disabled}
+            disabled={disabled || item.disabled}
             disabledByAdmin={item.disabledByAdmin}
             onPress={() => handlers.onPress(item.id)}
           />
@@ -267,7 +271,7 @@ const TVSettingsListItemView = React.forwardRef<ViewInstance, ItemProps>(
           <TVSettingsStepper
             label={item.label}
             value={item.value}
-            disabled={item.disabled}
+            disabled={disabled || item.disabled}
             disabledByAdmin={item.disabledByAdmin}
             onDecrease={() => handlers.onStep(item, -1)}
             onIncrease={() => handlers.onStep(item, 1)}
@@ -287,15 +291,25 @@ const TVSettingsListItemView = React.forwardRef<ViewInstance, ItemProps>(
           <Text style={noteStyles(item.variant, typography)}>{item.text}</Text>
         );
       case "apiKey":
-        return <ApiKeyRow item={item} handlers={handlers} />;
+        return (
+          <ApiKeyRow item={item} handlers={handlers} disabled={disabled} />
+        );
       case "autoQuality":
-        return <TVAutoQualitySettings />;
+        return <TVAutoQualitySettings disabled={disabled} />;
       case "customHeaders":
-        return <TVCustomHeadersSection serverUrl={item.serverUrl} />;
+        return (
+          <TVCustomHeadersSection
+            serverUrl={item.serverUrl}
+            disabled={disabled}
+          />
+        );
       case "logout":
         return (
           <View style={{ marginTop: 48, alignItems: "center" }}>
-            <TVLogoutButton onPress={() => handlers.onPress(item.id)} />
+            <TVLogoutButton
+              disabled={disabled}
+              onPress={() => handlers.onPress(item.id)}
+            />
           </View>
         );
     }
@@ -307,7 +321,9 @@ const itemEqual = (a: TVSettingsItem, b: TVSettingsItem): boolean => {
   if (a.kind !== b.kind) return false;
   const av = a as unknown as Record<string, unknown>;
   const bv = b as unknown as Record<string, unknown>;
-  for (const key of Object.keys(av)) {
+  const aKeys = Object.keys(av);
+  if (aKeys.length !== Object.keys(bv).length) return false;
+  for (const key of aKeys) {
     if (av[key] !== bv[key]) return false;
   }
   return true;
@@ -321,5 +337,7 @@ const itemEqual = (a: TVSettingsItem, b: TVSettingsItem): boolean => {
 export const TVSettingsListItem = React.memo(
   TVSettingsListItemView,
   (prev, next) =>
-    prev.handlers === next.handlers && itemEqual(prev.item, next.item),
+    prev.disabled === next.disabled &&
+    prev.handlers === next.handlers &&
+    itemEqual(prev.item, next.item),
 );

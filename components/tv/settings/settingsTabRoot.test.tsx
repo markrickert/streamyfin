@@ -130,6 +130,21 @@ const preferredFocusNodes = (container: {
       typeof node.type === "string" && node.props.hasTVPreferredFocus === true,
   );
 
+/**
+ * The nearest ancestor that carries `prop`. The host tree is all `.parent`
+ * walks, so only the props Pressable forwards — `focusable`, not `disabled`,
+ * which it consumes — are observable there.
+ */
+const ancestorProp = (node: unknown, prop: string) => {
+  let current = node as {
+    parent: unknown;
+    props: Record<string, unknown>;
+  } | null;
+  while (current && current.props?.[prop] === undefined)
+    current = current.parent as typeof current;
+  return current?.props[prop];
+};
+
 /** Every string a rendered element holds, its children's included. */
 const textsOf = (node: unknown): string[] => {
   if (typeof node === "string") return [node];
@@ -206,5 +221,43 @@ describe("TV settings tab", () => {
     expect(
       textsOf(mockRequestTVFocus.mock.calls[0][0]?.props?.children),
     ).toContain("home.settings.switch_user.switch_user");
+  });
+
+  // While the PIN prompt sits over the page, every row behind it must drop
+  // out of the focus order — a D-pad press that lands on a dimmed row would
+  // move the focus where the overlay cannot take it back. The screen applies
+  // the state to all rows, not only the one that opened the prompt.
+  test("takes the rows behind the PIN prompt out of the focus order", async () => {
+    mockServers = [serverWithTwoAccounts()];
+    const { getByText } = await render(<SettingsTV />, {
+      wrapper: QueryWrapper,
+    });
+
+    await fireEvent.press(getByText("home.settings.switch_user.switch_user"));
+    const { onAccountSelect } = mockShowUserSwitchModal.mock.calls[0][2];
+    await act(async () => {
+      await onAccountSelect(mockServers[0].accounts[1]);
+    });
+    expect(mockPinPrompt?.visible).toBe(true);
+
+    // A toggle row and an option row, each behind the overlay.
+    for (const label of [
+      "syncplay.ignore_wait",
+      "home.settings.security.inactivity_timeout.title",
+    ]) {
+      expect(ancestorProp(getByText(label), "focusable")).toBe(false);
+    }
+
+    await act(async () => {
+      mockPinPrompt?.onClose();
+    });
+    await waitFor(() => expect(mockPinPrompt?.visible).toBe(false));
+
+    for (const label of [
+      "syncplay.ignore_wait",
+      "home.settings.security.inactivity_timeout.title",
+    ]) {
+      expect(ancestorProp(getByText(label), "focusable")).toBe(true);
+    }
   });
 });
