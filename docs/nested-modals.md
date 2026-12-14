@@ -84,3 +84,5 @@ PlatformDropdowns inside BottomSheetModals don't open on Android, or dropdowns r
 - Memoizing groups prevents the useEffect from re-triggering unnecessarily, which can cause modals to reopen after navigation.
 - Dropdown states must be reset on modal dismiss to prevent them from reopening automatically when parent modal reopens.
 
+
+A throwaway line for a perf gate test.
