@@ -4,6 +4,7 @@ import { Animated, Pressable, View, type ViewInstance } from "react-native";
 import { Image } from "@/components/common/ServerImage";
 import { Text } from "@/components/common/Text";
 import { useTVFocusAnimation } from "@/components/tv/hooks/useTVFocusAnimation";
+import { TVFocusCircle } from "@/components/tv/TVFocusCircle";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import { getUserImageUrl } from "@/utils/jellyfin/image/getUserImageUrl";
 import { scaleSize } from "@/utils/scaleSize";
@@ -79,47 +80,51 @@ export const TVUserIcon = React.forwardRef<ViewInstance, TVUserIconProps>(
               alignItems: "center",
               width: scaleSize(160),
               overflow: "visible",
-              shadowColor: "#fff",
-              shadowOffset: { width: 0, height: 0 },
-              shadowOpacity: focused ? 0.5 : 0,
-              shadowRadius: focused ? scaleSize(16) : 0,
             },
           ]}
         >
           <View style={{ position: "relative" }}>
-            <View
-              style={{
-                width: scaleSize(140),
-                height: scaleSize(140),
-                borderRadius: scaleSize(70),
-                overflow: "hidden",
-                backgroundColor: focused
-                  ? "rgba(255,255,255,0.2)"
-                  : "rgba(255,255,255,0.1)",
-                marginBottom: scaleSize(14),
-                borderWidth: scaleSize(3),
-                borderColor: focused ? "#fff" : "transparent",
-                justifyContent: "center",
-                alignItems: "center",
-              }}
+            <TVFocusCircle
+              focused={focused}
+              size={scaleSize(140)}
+              glowOpacity={0.5}
+              glowRadius={scaleSize(16)}
+              marginBottom={scaleSize(14)}
             >
-              {imageUrl ? (
-                <Image
-                  source={{ uri: imageUrl }}
-                  style={{ width: "100%", height: "100%" }}
-                  contentFit='cover'
-                  onError={() => setImageError(true)}
-                />
-              ) : (
-                <Ionicons
-                  name='person'
-                  size={scaleSize(56)}
-                  color={
-                    focused ? "rgba(255,255,255,0.6)" : "rgba(255,255,255,0.4)"
-                  }
-                />
-              )}
-            </View>
+              <View
+                style={{
+                  flex: 1,
+                  borderRadius: scaleSize(70),
+                  overflow: "hidden",
+                  backgroundColor: focused
+                    ? "rgba(255,255,255,0.2)"
+                    : "rgba(255,255,255,0.1)",
+                  borderWidth: scaleSize(3),
+                  borderColor: focused ? "#fff" : "transparent",
+                  justifyContent: "center",
+                  alignItems: "center",
+                }}
+              >
+                {imageUrl ? (
+                  <Image
+                    source={{ uri: imageUrl }}
+                    style={{ width: "100%", height: "100%" }}
+                    contentFit='cover'
+                    onError={() => setImageError(true)}
+                  />
+                ) : (
+                  <Ionicons
+                    name='person'
+                    size={scaleSize(56)}
+                    color={
+                      focused
+                        ? "rgba(255,255,255,0.6)"
+                        : "rgba(255,255,255,0.4)"
+                    }
+                  />
+                )}
+              </View>
+            </TVFocusCircle>
 
             {/* Security badge */}
             {hasSecurityProtection && (

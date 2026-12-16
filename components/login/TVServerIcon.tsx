@@ -3,6 +3,7 @@ import React, { useMemo } from "react";
 import { Animated, Pressable, View, type ViewInstance } from "react-native";
 import { Text } from "@/components/common/Text";
 import { useTVFocusAnimation } from "@/components/tv/hooks/useTVFocusAnimation";
+import { TVFocusCircle } from "@/components/tv/TVFocusCircle";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import { scaleSize } from "@/utils/scaleSize";
 
@@ -133,51 +134,53 @@ export const TVServerIcon = React.forwardRef<ViewInstance, TVServerIconProps>(
             {
               alignItems: "center",
               width: scaleSize(160),
-              shadowColor: gradientStart,
-              shadowOffset: { width: 0, height: 0 },
-              shadowOpacity: focused ? 0.7 : 0,
-              shadowRadius: focused ? scaleSize(24) : 0,
             },
           ]}
         >
-          <View
-            style={{
-              width: scaleSize(140),
-              height: scaleSize(140),
-              borderRadius: scaleSize(70),
-              overflow: "hidden",
-              marginBottom: scaleSize(14),
-              borderWidth: scaleSize(3),
-              borderColor: focused ? "#fff" : "transparent",
-            }}
+          <TVFocusCircle
+            focused={focused}
+            size={scaleSize(140)}
+            glowOpacity={0.7}
+            glowRadius={scaleSize(24)}
+            marginBottom={scaleSize(14)}
           >
-            <LinearGradient
-              colors={[gradientStart, gradientEnd]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
+            <View
               style={{
-                width: "100%",
-                height: "100%",
-                justifyContent: "center",
-                alignItems: "center",
-                opacity: focused ? 1 : 0.85,
+                flex: 1,
+                borderRadius: scaleSize(70),
+                overflow: "hidden",
+                borderWidth: scaleSize(3),
+                borderColor: focused ? "#fff" : "transparent",
               }}
             >
-              <Text
+              <LinearGradient
+                colors={[gradientStart, gradientEnd]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
                 style={{
-                  // biome-ignore lint/plugin: glyph, not text
-                  fontSize: scaleSize(48),
-                  fontWeight: "bold",
-                  color: "#fff",
-                  textShadowColor: "rgba(0,0,0,0.3)",
-                  textShadowOffset: { width: 0, height: 2 },
-                  textShadowRadius: 4,
+                  width: "100%",
+                  height: "100%",
+                  justifyContent: "center",
+                  alignItems: "center",
+                  opacity: focused ? 1 : 0.85,
                 }}
               >
-                {initial}
-              </Text>
-            </LinearGradient>
-          </View>
+                <Text
+                  style={{
+                    // biome-ignore lint/plugin: glyph, not text
+                    fontSize: scaleSize(48),
+                    fontWeight: "bold",
+                    color: "#fff",
+                    textShadowColor: "rgba(0,0,0,0.3)",
+                    textShadowOffset: { width: 0, height: 2 },
+                    textShadowRadius: 4,
+                  }}
+                >
+                  {initial}
+                </Text>
+              </LinearGradient>
+            </View>
+          </TVFocusCircle>
 
           <Text
             style={{

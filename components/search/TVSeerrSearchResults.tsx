@@ -5,6 +5,7 @@ import { Animated, FlatList, Pressable, View } from "react-native";
 import { Image } from "@/components/common/ServerImage";
 import { Text } from "@/components/common/Text";
 import { useTVFocusAnimation } from "@/components/tv/hooks/useTVFocusAnimation";
+import { TVFocusCircle } from "@/components/tv/TVFocusCircle";
 import { TVSeerrPosterCard } from "@/components/tv/TVSeerrPosterCard";
 import { useScaledTVSizes } from "@/constants/TVSizes";
 import { useScaledTVTypography } from "@/constants/TVTypography";
@@ -39,43 +40,49 @@ const TVSeerrPersonPoster: React.FC<TVSeerrPersonPosterProps> = ({
           {
             width: 160,
             alignItems: "center",
-            shadowColor: "#fff",
-            shadowOffset: { width: 0, height: 0 },
-            shadowOpacity: focused ? 0.4 : 0,
-            shadowRadius: focused ? 12 : 0,
           },
         ]}
       >
-        <View
-          style={{
-            width: 140,
-            height: 140,
-            borderRadius: 70,
-            overflow: "hidden",
-            backgroundColor: "rgba(255,255,255,0.1)",
-            borderWidth: 3,
-            borderColor: focused ? "#fff" : "transparent",
-          }}
+        <TVFocusCircle
+          focused={focused}
+          size={140}
+          glowOpacity={0.4}
+          glowRadius={12}
         >
-          {posterUrl ? (
-            <Image
-              source={{ uri: posterUrl }}
-              style={{ width: "100%", height: "100%" }}
-              contentFit='cover'
-              cachePolicy='memory-disk'
-            />
-          ) : (
-            <View
-              style={{
-                flex: 1,
-                justifyContent: "center",
-                alignItems: "center",
-              }}
-            >
-              <Ionicons name='person' size={56} color='rgba(255,255,255,0.4)' />
-            </View>
-          )}
-        </View>
+          <View
+            style={{
+              flex: 1,
+              borderRadius: 70,
+              overflow: "hidden",
+              backgroundColor: "rgba(255,255,255,0.1)",
+              borderWidth: 3,
+              borderColor: focused ? "#fff" : "transparent",
+            }}
+          >
+            {posterUrl ? (
+              <Image
+                source={{ uri: posterUrl }}
+                style={{ width: "100%", height: "100%" }}
+                contentFit='cover'
+                cachePolicy='memory-disk'
+              />
+            ) : (
+              <View
+                style={{
+                  flex: 1,
+                  justifyContent: "center",
+                  alignItems: "center",
+                }}
+              >
+                <Ionicons
+                  name='person'
+                  size={56}
+                  color='rgba(255,255,255,0.4)'
+                />
+              </View>
+            )}
+          </View>
+        </TVFocusCircle>
         <Text
           style={{
             fontSize: typography.callout,

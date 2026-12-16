@@ -31,6 +31,7 @@ import { SeerrRequestIcon } from "@/components/seerr/SeerrRequestIcon";
 import { TVSeerrSeasons } from "@/components/seerr/tv/TVSeerrSeasons";
 import { TVButton } from "@/components/tv";
 import { useTVFocusAnimation } from "@/components/tv/hooks/useTVFocusAnimation";
+import { TVFocusCircle } from "@/components/tv/TVFocusCircle";
 import { TVSurfaceStyles } from "@/components/tv/tvSurfaceStyles";
 import { SEERR_BACKDROP_SIZE } from "@/constants/Seerr";
 import {
@@ -104,44 +105,50 @@ const TVCastCard: React.FC<TVCastCardProps> = ({
           {
             width: 140,
             alignItems: "center",
-            shadowColor: "#fff",
-            shadowOffset: { width: 0, height: 0 },
-            shadowOpacity: focused ? 0.4 : 0,
-            shadowRadius: focused ? 12 : 0,
           },
         ]}
       >
-        <View
-          style={{
-            width: 120,
-            height: 120,
-            borderRadius: 60,
-            overflow: "hidden",
-            backgroundColor: "rgba(255,255,255,0.1)",
-            marginBottom: 12,
-            borderWidth: 3,
-            borderColor: focused ? "#fff" : "transparent",
-          }}
+        <TVFocusCircle
+          focused={focused}
+          size={120}
+          glowOpacity={0.4}
+          glowRadius={12}
+          marginBottom={12}
         >
-          {profileUrl ? (
-            <Image
-              source={{ uri: profileUrl }}
-              style={{ width: "100%", height: "100%" }}
-              contentFit='cover'
-              cachePolicy='memory-disk'
-            />
-          ) : (
-            <View
-              style={{
-                flex: 1,
-                justifyContent: "center",
-                alignItems: "center",
-              }}
-            >
-              <Ionicons name='person' size={48} color='rgba(255,255,255,0.4)' />
-            </View>
-          )}
-        </View>
+          <View
+            style={{
+              flex: 1,
+              borderRadius: 60,
+              overflow: "hidden",
+              backgroundColor: "rgba(255,255,255,0.1)",
+              borderWidth: 3,
+              borderColor: focused ? "#fff" : "transparent",
+            }}
+          >
+            {profileUrl ? (
+              <Image
+                source={{ uri: profileUrl }}
+                style={{ width: "100%", height: "100%" }}
+                contentFit='cover'
+                cachePolicy='memory-disk'
+              />
+            ) : (
+              <View
+                style={{
+                  flex: 1,
+                  justifyContent: "center",
+                  alignItems: "center",
+                }}
+              >
+                <Ionicons
+                  name='person'
+                  size={48}
+                  color='rgba(255,255,255,0.4)'
+                />
+              </View>
+            )}
+          </View>
+        </TVFocusCircle>
         <Text
           style={{
             fontSize: typography.callout,
