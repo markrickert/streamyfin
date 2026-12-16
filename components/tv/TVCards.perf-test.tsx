@@ -1,3 +1,5 @@
+import { fireEvent, screen } from "@testing-library/react-native";
+import { measureRenders } from "reassure";
 import { makeItems } from "@/test-utils/baseItems";
 import { stubReactNative } from "@/test-utils/reactNative";
 import { measureParentRerenders } from "@/test-utils/rerender";
@@ -53,6 +55,30 @@ const CARDS = {
 };
 
 describe("TV cards", () => {
+  test("moves focus between a poster, an actor and a season", async () => {
+    await measureRenders(
+      <>
+        {CARDS["a vertical TVPosterCard"]()}
+        {CARDS["a TVActorCard"]()}
+        {CARDS["a TVSeriesSeasonCard"]()}
+      </>,
+      {
+        scenario: async () => {
+          const cards = screen.container.queryAll(
+            (node) => typeof node.props.onFocus === "function",
+          );
+          expect(cards).toHaveLength(3);
+          for (let pass = 0; pass < 4; pass++) {
+            for (const card of cards) {
+              await fireEvent(card, "focus");
+              await fireEvent(card, "blur");
+            }
+          }
+        },
+      },
+    );
+  });
+
   test.each(Object.entries(CARDS))(
     "%s re-renders when its parent updates",
     async (_name, render) => {
