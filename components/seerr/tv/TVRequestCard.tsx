@@ -117,6 +117,8 @@ export const TVRequestCard: React.FC<{
 
   return (
     <TVFocusablePoster
+      borderRadius={card.borderRadius}
+      artworkColor={card.backgroundColor}
       hasTVPreferredFocus={hasTVPreferredFocus}
       onPress={() =>
         router.push({

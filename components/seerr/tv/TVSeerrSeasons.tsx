@@ -160,6 +160,7 @@ export const TVSeerrSeasons: React.FC<{
           const selected = season.seasonNumber === current;
           return (
             <TVFocusablePoster
+              borderRadius={scaleSize(16)}
               key={season.seasonNumber}
               onPress={() => setChosen(season.seasonNumber)}
               refSetter={index === 0 ? firstCardRef : undefined}

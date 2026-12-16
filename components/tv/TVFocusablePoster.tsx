@@ -3,18 +3,21 @@ import {
   Animated,
   Easing,
   Pressable,
+  StyleSheet,
+  View,
   type ViewInstance,
-  type ViewStyle,
 } from "react-native";
+import { scaleSize } from "@/utils/scaleSize";
 
 export interface TVFocusablePosterProps {
   children: React.ReactNode;
   onPress: () => void;
   onLongPress?: () => void;
   hasTVPreferredFocus?: boolean;
-  glowColor?: "white" | "purple";
+  borderRadius: number;
+  /** Opaque artwork backing. Omit for translucent cards to use a focus ring. */
+  artworkColor?: string;
   scaleAmount?: number;
-  style?: ViewStyle;
   onFocus?: () => void;
   onBlur?: () => void;
   disabled?: boolean;
@@ -29,9 +32,9 @@ export const TVFocusablePoster: React.FC<TVFocusablePosterProps> = ({
   onPress,
   onLongPress,
   hasTVPreferredFocus = false,
-  glowColor = "white",
+  borderRadius,
+  artworkColor,
   scaleAmount = 1.05,
-  style,
   onFocus: onFocusProp,
   onBlur: onBlurProp,
   disabled = false,
@@ -48,8 +51,6 @@ export const TVFocusablePoster: React.FC<TVFocusablePosterProps> = ({
       easing: Easing.out(Easing.quad),
       useNativeDriver: true,
     }).start();
-
-  const shadowColor = glowColor === "white" ? "#ffffff" : "#a855f7";
 
   return (
     <Pressable
@@ -71,18 +72,28 @@ export const TVFocusablePoster: React.FC<TVFocusablePosterProps> = ({
       focusable={!disabled || focusableWhenDisabled}
     >
       <Animated.View
-        style={[
-          {
-            transform: [{ scale }],
-            shadowColor,
-            shadowOffset: { width: 0, height: 0 },
-            shadowOpacity: focused ? 0.3 : 0,
-            shadowRadius: focused ? 12 : 0,
-          },
-          style,
-        ]}
+        style={{
+          transform: [{ scale }],
+          borderRadius,
+          backgroundColor: artworkColor,
+          shadowColor: "#fff",
+          shadowOffset: { width: 0, height: 0 },
+          shadowOpacity: artworkColor && focused ? 0.3 : 0,
+          shadowRadius: 12,
+        }}
       >
         {children}
+        {!artworkColor && (
+          <View
+            pointerEvents='none'
+            style={{
+              ...StyleSheet.absoluteFill,
+              borderRadius,
+              borderWidth: scaleSize(2),
+              borderColor: focused ? "#fff" : "transparent",
+            }}
+          />
+        )}
       </Animated.View>
     </Pressable>
   );

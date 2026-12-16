@@ -294,6 +294,8 @@ export function TVLibraryContent({
             }}
           >
             <TVFocusablePoster
+              borderRadius={16}
+              artworkColor='#1a1a1a'
               onPress={handlePress}
               onLongPress={() => showItemActions(item)}
             >
@@ -303,7 +305,6 @@ export function TVLibraryContent({
                   aspectRatio: 1,
                   borderRadius: 16,
                   overflow: "hidden",
-                  backgroundColor: "#1a1a1a",
                 }}
               >
                 <Image

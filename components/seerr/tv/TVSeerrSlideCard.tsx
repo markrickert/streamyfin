@@ -25,6 +25,8 @@ export const TVSeerrSlideCard: React.FC<{
 
   return (
     <TVFocusablePoster
+      borderRadius={scaleSize(20)}
+      artworkColor='#262626'
       onPress={onPress}
       hasTVPreferredFocus={hasTVPreferredFocus}
     >
@@ -34,7 +36,6 @@ export const TVSeerrSlideCard: React.FC<{
           aspectRatio: 4 / 3,
           borderRadius: scaleSize(20),
           overflow: "hidden",
-          backgroundColor: "#262626",
           // A logo keeps its margins; a genre's picture fills the card.
           padding: contentFit === "contain" ? scaleSize(28) : 0,
         }}

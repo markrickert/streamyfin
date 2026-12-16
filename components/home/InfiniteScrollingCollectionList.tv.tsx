@@ -77,6 +77,7 @@ const TVSeeAllCard: React.FC<{
   return (
     <View style={{ width }}>
       <TVFocusablePoster
+        borderRadius={scaleSize(24)}
         onPress={onPress}
         disabled={disabled}
         onFocus={onFocus}

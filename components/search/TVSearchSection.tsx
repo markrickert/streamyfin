@@ -80,6 +80,8 @@ export const TVSearchSection: React.FC<TVSearchSectionProps> = ({
         return (
           <View style={{ marginRight: ITEM_GAP, width: 160 }}>
             <TVFocusablePoster
+              borderRadius={80}
+              artworkColor='#1a1a1a'
               onPress={() => onItemPress(item)}
               onLongPress={
                 onItemLongPress ? () => onItemLongPress(item) : undefined
@@ -95,7 +97,6 @@ export const TVSearchSection: React.FC<TVSearchSectionProps> = ({
                   height: 160,
                   borderRadius: 80,
                   overflow: "hidden",
-                  backgroundColor: "#1a1a1a",
                 }}
               >
                 {imageUrl ? (
@@ -147,6 +148,8 @@ export const TVSearchSection: React.FC<TVSearchSectionProps> = ({
         return (
           <View style={{ marginRight: ITEM_GAP, width: posterSizes.poster }}>
             <TVFocusablePoster
+              borderRadius={12}
+              artworkColor='#1a1a1a'
               onPress={() => onItemPress(item)}
               onLongPress={
                 onItemLongPress ? () => onItemLongPress(item) : undefined
@@ -162,7 +165,6 @@ export const TVSearchSection: React.FC<TVSearchSectionProps> = ({
                   height: posterSizes.poster,
                   borderRadius: 12,
                   overflow: "hidden",
-                  backgroundColor: "#1a1a1a",
                 }}
               >
                 {imageUrl ? (
