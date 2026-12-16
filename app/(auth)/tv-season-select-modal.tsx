@@ -75,6 +75,7 @@ const TVSeasonToggleCard: React.FC<{
           animatedStyle,
           styles.seasonCard,
           {
+            shadowOpacity: focused ? 0.2 : 0,
             backgroundColor: focused
               ? "#FFFFFF"
               : selected
@@ -453,7 +454,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     shadowColor: "#fff",
     shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.2,
     shadowRadius: 8,
   },
   checkmarkContainer: {

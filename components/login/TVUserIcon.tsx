@@ -131,7 +131,7 @@ export const TVUserIcon = React.forwardRef<ViewInstance, TVUserIconProps>(
                   width: scaleSize(32),
                   height: scaleSize(32),
                   borderRadius: scaleSize(16),
-                  backgroundColor: focused ? "#fff" : "rgba(255,255,255,0.9)",
+                  backgroundColor: focused ? "#fff" : "#e6e6e6",
                   justifyContent: "center",
                   alignItems: "center",
                   shadowColor: "#000",
