@@ -1,11 +1,64 @@
 import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client/models";
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 import { getDefaultStore } from "jotai";
 import { StyleSheet } from "react-native";
 import type { TestInstance } from "test-renderer";
 import { apiAtom } from "@/providers/JellyfinProvider";
 import { makeApi } from "@/test-utils/jellyfinApi";
+import { scaleSize } from "@/utils/scaleSize";
 import { TVPosterCard } from "./TVPosterCard";
+import { TVSeriesSeasonCard } from "./TVSeriesSeasonCard";
+
+jest.mock("@/constants/TVSizes", () => ({
+  useScaledTVSizes: () => ({ posters: { poster: 200 } }),
+}));
+
+test.each([
+  [
+    "poster",
+    () => (
+      <TVPosterCard
+        item={{ Id: "m1", Type: "Movie" }}
+        imageUrlGetter={() => "https://example.com/art"}
+        onPress={jest.fn()}
+      />
+    ),
+  ],
+  [
+    "horizontal placeholder",
+    () => (
+      <TVPosterCard
+        item={{ Id: "e1", Type: "Episode" }}
+        orientation='horizontal'
+        imageUrlGetter={() => undefined}
+        onPress={jest.fn()}
+      />
+    ),
+  ],
+  [
+    "season",
+    () => (
+      <TVSeriesSeasonCard title='Season' imageUrl={null} onPress={jest.fn()} />
+    ),
+  ],
+] as const)("%s keeps the glow on an opaque rounded view", async (_, card) => {
+  await render(card());
+  const button = screen.container.queryAll(
+    (node) => typeof node.props.onFocus === "function",
+  )[0];
+  await fireEvent(button, "focus");
+  const owners = screen.container.queryAll(
+    (node) => StyleSheet.flatten(node.props.style)?.shadowOpacity > 0,
+  );
+  expect(owners).toHaveLength(1);
+  expect(owners[0]).toHaveStyle({
+    backgroundColor: "#1a1a1a",
+    borderRadius: scaleSize(24),
+  });
+  expect(owners[0]).not.toHaveStyle({ overflow: "hidden" });
+  await fireEvent(button, "blur");
+  expect(owners[0]).toHaveStyle({ shadowOpacity: 0 });
+});
 
 jest.mock("@/providers/JellyfinProvider", () =>
   jest.requireActual("@/test-utils/realSessionAtoms"),

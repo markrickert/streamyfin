@@ -69,9 +69,6 @@ export interface TVPosterCardProps {
   /** Custom style for the outer container */
   style?: ViewStyle;
 
-  /** Glow color for focus state */
-  glowColor?: "white" | "purple";
-
   /** Scale amount for focus animation */
   scaleAmount?: number;
 
@@ -160,7 +157,6 @@ const TVPosterCardContentComponent: React.FC<
   resolvedWidth,
   resolvedCalloutFontSize,
   style,
-  glowColor = "white",
   scaleAmount = 1.05,
   imageUrlGetter,
   preferEpisodeImage = false,
@@ -235,8 +231,6 @@ const TVPosterCardContentComponent: React.FC<
     animateTo(1);
     onBlurProp?.(item);
   }, [animateTo, onBlurProp, item]);
-
-  const shadowColor = glowColor === "white" ? "#ffffff" : "#a855f7";
 
   // Text rendering helpers
   const renderSubtitle = () => {
@@ -474,7 +468,6 @@ const TVPosterCardContentComponent: React.FC<
             width,
             aspectRatio,
             borderRadius: scaleSize(24),
-            backgroundColor: "#1a1a1a",
             borderWidth: scaleSize(2),
             borderColor: focused ? "#FFFFFF" : "transparent",
           }}
@@ -495,7 +488,6 @@ const TVPosterCardContentComponent: React.FC<
           aspectRatio,
           borderRadius: scaleSize(24),
           overflow: "hidden",
-          backgroundColor: "#1a1a1a",
           borderWidth: scaleSize(2),
           borderColor: focused ? "#FFFFFF" : "transparent",
         }}
@@ -598,10 +590,13 @@ const TVPosterCardContentComponent: React.FC<
         <Animated.View
           style={{
             transform: [{ scale }],
-            shadowColor,
+            width,
+            backgroundColor: "#1a1a1a",
+            borderRadius: scaleSize(24),
+            shadowColor: "#ffffff",
             shadowOffset: { width: 0, height: 0 },
             shadowOpacity: focused ? 0.3 : 0,
-            shadowRadius: focused ? scaleSize(12) : 0,
+            shadowRadius: scaleSize(12),
           }}
         >
           {renderPosterImage()}

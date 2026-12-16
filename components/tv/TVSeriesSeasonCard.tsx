@@ -63,10 +63,12 @@ export const TVSeriesSeasonCard: React.FC<TVSeriesSeasonCardProps> = ({
         <Animated.View
           style={{
             transform: [{ scale }],
+            backgroundColor: "#1a1a1a",
+            borderRadius: scaleSize(24),
             shadowColor: "#ffffff",
             shadowOffset: { width: 0, height: 0 },
             shadowOpacity: focused ? 0.3 : 0,
-            shadowRadius: focused ? 12 : 0,
+            shadowRadius: 12,
           }}
         >
           <View
