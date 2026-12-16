@@ -2,7 +2,7 @@
 
 **Date**: 2026-10-04
 **Category**: ui
-**Key files**: `components/common/ServerUrlStatusText.tsx`, `babel.config.js`
+**Key files**: `components/common/ServerUrlStatusText.tsx`, `components/Button.tsx`, `babel.config.js`
 
 ## Detail
 
@@ -19,6 +19,23 @@ why the status line sat against the edge of the input above it.
 
 Take `style` and forward it (or spread `...props` onto the root, the way
 `ItemHeader` does). Keep `className` in the props type so callers type check.
+
+## Inline style wins over class styles
+
+NativeWind composes class-derived styles first and the host element's inline
+`style` last. Inline `backgroundColor`, `borderColor` and `borderWidth` on the
+same node therefore override class-derived values, including caller
+customization that arrived as `style`.
+
+A shared component must make style ownership explicit. Forward caller `style`
+deliberately to the surface the caller customizes. Do not implement focus,
+hover or pressed feedback with inline values for caller-owned visual
+properties on that same surface. Put orthogonal state feedback on a sibling or
+absolute overlay, or make the property part of an explicit variant API.
+
+Test a caller with custom classes through the whole state cycle. A default
+render cannot catch this because the conflict only exists when a caller
+customizes the surface.
 
 ## Symptom pattern
 
