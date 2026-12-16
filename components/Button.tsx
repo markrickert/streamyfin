@@ -10,6 +10,7 @@ import {
   Easing,
   Platform,
   Pressable,
+  StyleSheet,
   Text,
   TouchableOpacity,
   View,
@@ -60,7 +61,7 @@ const getColorClasses = (
         return "bg-neutral-900";
       case "white":
         return focused
-          ? "bg-gray-100 border-2 border-gray-300"
+          ? "bg-gray-100 border border-gray-300"
           : "bg-white border border-gray-200";
       case "transparent":
         return "bg-transparent";
@@ -140,23 +141,16 @@ export const Button: React.FC<PropsWithChildren<ButtonProps>> = ({
           elevation: focused ? 12 : 0, // Android glow
         }}
       >
-        <View
-          style={{
-            borderRadius: scaleSize(16),
-            borderWidth: scaleSize(2),
-            borderColor: focused
-              ? "#fff"
-              : variant === "border"
-                ? "rgba(255,255,255,0.5)"
-                : "transparent",
-            ...(color === "white" &&
-              variant === "solid" && {
-                backgroundColor: focused ? "#fff" : "rgba(255,255,255,0.7)",
-              }),
-            paddingVertical: scaleSize(14),
-            alignItems: "center",
-            justifyContent: "center",
-          }}
+        <Animated.View
+          style={[
+            {
+              borderRadius: scaleSize(16),
+              paddingVertical: scaleSize(14),
+              alignItems: "center",
+              justifyContent: "center",
+            },
+            props.style,
+          ]}
           className={`${colorClasses} ${className}`}
         >
           <Text
@@ -168,7 +162,17 @@ export const Button: React.FC<PropsWithChildren<ButtonProps>> = ({
           >
             {children}
           </Text>
-        </View>
+        </Animated.View>
+        <View
+          pointerEvents='none'
+          style={{
+            ...StyleSheet.absoluteFill,
+            margin: -scaleSize(4),
+            borderRadius: scaleSize(20),
+            borderWidth: scaleSize(2),
+            borderColor: focused ? "#fff" : "transparent",
+          }}
+        />
       </Animated.View>
     </Pressable>
   ) : (

@@ -64,22 +64,58 @@ test("logout casts its glow from the opaque red fill", async () => {
   expect(shadows()).toHaveLength(0);
 });
 
-test.each(["android", "ios"] as const)(
-  "shared TV actions keep a fixed border on %s",
-  async (OS) => {
+test.each([
+  ["ios", undefined],
+  ["android", "black"],
+  ["ios", "white"],
+] as const)(
+  "shared TV actions preserve the login surface on %s with color %s",
+  async (OS, color) => {
     stubReactNative({ OS, isTV: true });
     await render(
-      <Button color='black' onPress={jest.fn()}>
-        Retry
+      <Button
+        color={color}
+        className='bg-neutral-800 border border-neutral-700'
+      >
+        Action
       </Button>,
     );
-    const label = screen.getByText("Retry");
-    expect(label.parent).toHaveStyle({ borderWidth: scaleSize(2) });
+    const label = screen.getByText("Action");
+    const surface = label.parent;
+    const callerStyle = {
+      backgroundColor: "#262626",
+      borderTopColor: "#404040",
+      borderTopWidth: 1,
+    };
+    expect(surface).toHaveStyle(callerStyle);
+    const [ring] = screen.container.queryAll(
+      (node) => node.props.pointerEvents === "none",
+    );
+    expect(ring).toHaveStyle({
+      position: "absolute",
+      borderColor: "transparent",
+    });
     await fireEvent(label, "focus");
     expect(shadows()).toHaveLength(0);
-    expect(label.parent).toHaveStyle({
+    expect(surface).toHaveStyle(callerStyle);
+    expect(ring).toHaveStyle({
       borderWidth: scaleSize(2),
       borderColor: "#fff",
     });
+    await fireEvent(label, "blur");
+    expect(surface).toHaveStyle(callerStyle);
+    expect(ring).toHaveStyle({ borderColor: "transparent" });
   },
 );
+
+test("a white TV button keeps its original fill and border width", async () => {
+  stubReactNative({ OS: "ios", isTV: true });
+  await render(<Button color='white'>Connect</Button>);
+  const label = screen.getByText("Connect");
+  expect(label.parent).toHaveStyle({
+    backgroundColor: "#fff",
+    borderTopWidth: 1,
+  });
+  await fireEvent(label, "focus");
+  expect(label.parent).toHaveStyle({ borderTopWidth: 1 });
+});
