@@ -1,5 +1,6 @@
 import { act, screen } from "@testing-library/react-native";
 import { useState } from "react";
+import { StyleSheet } from "react-native";
 import type { SharedValue } from "react-native-reanimated";
 import { measureRenders } from "reassure";
 import { Controls } from "@/components/video-player/controls/Controls.tv";
@@ -151,6 +152,17 @@ describe("TV Video Player Controls Performance", () => {
       beforeEach: resetSharedValues,
       scenario: async () => {
         await screen.findByText("Test Movie");
+
+        // The minimal seek bar stays mounted even while the full controls show.
+        const [minimalBar] = screen.container.queryAll(
+          (node) =>
+            StyleSheet.flatten(node.props.style)?.transform?.[0]?.scale ===
+            1.02,
+        );
+        expect(minimalBar).toBeDefined();
+        expect(
+          StyleSheet.flatten(minimalBar.props.style).shadowOpacity ?? 0,
+        ).toBe(0);
 
         // Thirty seconds of playback progress, a tick a second.
         for (let second = 1; second <= 30; second++) {

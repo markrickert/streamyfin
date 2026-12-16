@@ -85,13 +85,7 @@ export const TVFocusableProgressBar: React.FC<TVFocusableProgressBarProps> =
           hasTVPreferredFocus={hasTVPreferredFocus && !disabled && focusable}
           style={[styles.pressableContainer, style]}
         >
-          <Animated.View
-            style={[
-              styles.animatedContainer,
-              animatedStyle,
-              focused && styles.animatedContainerFocused,
-            ]}
-          >
+          <Animated.View style={[styles.animatedContainer, animatedStyle]}>
             <View style={styles.progressTrackWrapper}>
               <View
                 style={[
@@ -140,13 +134,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderRadius: scaleSize(12),
     paddingHorizontal: scaleSize(4),
-  },
-  animatedContainerFocused: {
-    // Subtle glow effect when focused
-    shadowColor: "#fff",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.5,
-    shadowRadius: scaleSize(12),
   },
   progressTrackWrapper: {
     position: "relative",

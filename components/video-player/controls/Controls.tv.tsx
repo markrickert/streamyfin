@@ -1401,9 +1401,7 @@ export const Controls: FC<Props> = ({
 
           {/* Same padding as TVFocusableProgressBar for alignment */}
           <View style={styles.minimalProgressWrapper}>
-            <View
-              style={[styles.progressBarContainer, styles.minimalProgressGlow]}
-            >
+            <View style={styles.progressBarContainer}>
               <View style={styles.minimalProgressTrackWrapper}>
                 <View
                   style={[styles.progressTrack, styles.minimalProgressTrack]}
@@ -1776,6 +1774,7 @@ const styles = StyleSheet.create({
     height: TV_SEEKBAR_HEIGHT,
     justifyContent: "center",
     marginBottom: 8,
+    transform: [{ scale: 1.02 }],
   },
   progressTrack: {
     height: TV_SEEKBAR_HEIGHT,
@@ -1828,14 +1827,6 @@ const styles = StyleSheet.create({
     // Match TVFocusableProgressBar padding for alignment
     paddingVertical: 8,
     paddingHorizontal: 4,
-  },
-  minimalProgressGlow: {
-    // Same glow effect and scale as focused TVFocusableProgressBar
-    shadowColor: "#fff",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.5,
-    shadowRadius: 12,
-    transform: [{ scale: 1.02 }],
   },
   minimalProgressTrack: {
     // Brighter track like focused state
