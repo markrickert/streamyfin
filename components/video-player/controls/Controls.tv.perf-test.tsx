@@ -4,6 +4,7 @@ import { StyleSheet } from "react-native";
 import type { SharedValue } from "react-native-reanimated";
 import { measureRenders } from "reassure";
 import { Controls } from "@/components/video-player/controls/Controls.tv";
+import { activeShadowOwners } from "@/test-utils/nativeShadows";
 import { resetPerfRunState } from "@/test-utils/perfRun";
 import { JotaiQueryWrapper } from "@/test-utils/queryWrapper";
 import { makeSharedValue } from "@/test-utils/reanimated";
@@ -160,9 +161,7 @@ describe("TV Video Player Controls Performance", () => {
             1.02,
         );
         expect(minimalBar).toBeDefined();
-        expect(
-          StyleSheet.flatten(minimalBar.props.style).shadowOpacity ?? 0,
-        ).toBe(0);
+        expect(activeShadowOwners(minimalBar)).toHaveLength(0);
 
         // Thirty seconds of playback progress, a tick a second.
         for (let second = 1; second <= 30; second++) {

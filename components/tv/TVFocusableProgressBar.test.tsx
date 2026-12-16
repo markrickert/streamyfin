@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
+import { activeShadowOwners } from "@/test-utils/nativeShadows";
 import { TVFocusableProgressBar } from "./TVFocusableProgressBar";
 
 jest.mock(
@@ -32,11 +33,7 @@ test("focus brightens the track without casting a shadow over playback", async (
   )[0];
   await fireEvent(track, "focus");
   expect(track).toHaveStyle({ backgroundColor: "rgba(255,255,255,0.35)" });
-  expect(
-    screen.container.queryAll(
-      (node) => StyleSheet.flatten(node.props.style)?.shadowOpacity > 0,
-    ),
-  ).toHaveLength(0);
+  expect(activeShadowOwners()).toHaveLength(0);
   const styles = screen.container
     .queryAll(() => true)
     .map((node) => StyleSheet.flatten(node.props.style));

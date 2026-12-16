@@ -1,6 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Provider } from "jotai";
 import TVSeasonSelectModalPage from "@/app/(auth)/tv-season-select-modal";
+import {
+  activeShadowOwners,
+  inefficientShadowOwners,
+} from "@/test-utils/nativeShadows";
 import { tvSeasonSelectModalAtom } from "@/utils/atoms/tvSeasonSelectModal";
 import type { TvDetails } from "@/utils/seerr/types";
 import { store } from "@/utils/store";
@@ -51,13 +55,16 @@ test("only the focused season casts a shadow, including with selected and locked
     .getAllByText("seerr.season_number")
     .map((title) => title.parent);
   expect(cards).toHaveLength(3);
-  for (const card of cards) expect(card).toHaveStyle({ shadowOpacity: 0 });
+  expect(activeShadowOwners()).toHaveLength(0);
   const first = screen.getAllByText("seerr.season_number")[0];
   await fireEvent(first, "focus");
+  expect(activeShadowOwners()).toEqual([cards[0]]);
+  expect(inefficientShadowOwners()).toHaveLength(0);
   expect(cards[0]).toHaveStyle({
     shadowOpacity: 0.2,
     backgroundColor: "#FFFFFF",
   });
   await fireEvent(first, "blur");
   expect(cards[0]).toHaveStyle({ shadowOpacity: 0 });
+  expect(activeShadowOwners()).toHaveLength(0);
 });

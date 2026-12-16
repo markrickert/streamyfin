@@ -1,7 +1,13 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
+import { TVAddIcon } from "@/components/login/TVAddIcon";
+import { TVBackIcon } from "@/components/login/TVBackIcon";
 import { TVServerIcon } from "@/components/login/TVServerIcon";
 import { TVUserIcon } from "@/components/login/TVUserIcon";
+import {
+  activeShadowOwners,
+  inefficientShadowOwners,
+} from "@/test-utils/nativeShadows";
 import { stubReactNative } from "@/test-utils/reactNative";
 import { scaleSize } from "@/utils/scaleSize";
 
@@ -14,24 +20,41 @@ jest.mock(
   () => jest.requireActual("@/test-utils/stubModules").emptyTVTypographyModule,
 );
 
-const shadows = () =>
-  screen.container.queryAll(
-    (node) => StyleSheet.flatten(node.props.style)?.shadowOpacity > 0,
-  );
+test.each([
+  ["Add", TVAddIcon],
+  ["Back", TVBackIcon],
+] as const)(
+  "the %s login action keeps a dashed ring without a shadow",
+  async (_, Icon) => {
+    await render(<Icon label='Action' onPress={jest.fn()} />);
+    const label = screen.getByText("Action");
+    const [ring] = screen.container.queryAll(
+      (node) => StyleSheet.flatten(node.props.style)?.borderStyle === "dashed",
+    );
+    await fireEvent(label, "focus");
+    expect(ring).toHaveStyle({ borderColor: "#fff" });
+    expect(activeShadowOwners()).toHaveLength(0);
+    await fireEvent(label, "blur");
+    expect(screen.getByText("Action")).toBe(label);
+    expect(activeShadowOwners()).toHaveLength(0);
+  },
+);
 
 test("only the protected account badge casts a resting shadow", async () => {
   await render(
     <TVUserIcon username='Ada' securityType='pin' onPress={jest.fn()} />,
   );
-  expect(shadows()).toHaveLength(1);
-  const [badge] = shadows();
+  expect(activeShadowOwners()).toHaveLength(1);
+  expect(inefficientShadowOwners()).toHaveLength(0);
+  const [badge] = activeShadowOwners();
   expect(badge).toHaveStyle({ backgroundColor: "#e6e6e6" });
   const name = screen.getByText("Ada");
   await fireEvent(name, "focus");
-  expect(shadows()).toHaveLength(2);
+  expect(activeShadowOwners()).toHaveLength(2);
+  expect(inefficientShadowOwners()).toHaveLength(0);
   expect(badge).toHaveStyle({ backgroundColor: "#fff" });
   await fireEvent(name, "blur");
-  expect(shadows()).toHaveLength(1);
+  expect(activeShadowOwners()).toHaveLength(1);
 });
 
 test("the server glow follows the circle and excludes the name", async () => {
@@ -44,8 +67,9 @@ test("the server glow follows the circle and excludes the name", async () => {
   );
   const label = screen.getByText("Server");
   await fireEvent(label, "focus");
-  expect(shadows()).toHaveLength(1);
-  const [owner] = shadows();
+  expect(activeShadowOwners()).toHaveLength(1);
+  expect(inefficientShadowOwners()).toHaveLength(0);
+  const [owner] = activeShadowOwners();
   expect(owner).toHaveStyle({
     borderRadius: scaleSize(140) / 2,
     width: scaleSize(140),
@@ -68,5 +92,5 @@ test("Android TV keeps the avatar border without an opaque backing", async () =>
     (node) => StyleSheet.flatten(node.props.style)?.borderColor === "#fff",
   );
   expect(avatar.parent).toHaveStyle({ backgroundColor: "transparent" });
-  expect(shadows()).toHaveLength(0);
+  expect(activeShadowOwners()).toHaveLength(0);
 });

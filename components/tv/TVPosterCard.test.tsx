@@ -5,6 +5,10 @@ import { StyleSheet } from "react-native";
 import type { TestInstance } from "test-renderer";
 import { apiAtom } from "@/providers/JellyfinProvider";
 import { makeApi } from "@/test-utils/jellyfinApi";
+import {
+  activeShadowOwners,
+  inefficientShadowOwners,
+} from "@/test-utils/nativeShadows";
 import { scaleSize } from "@/utils/scaleSize";
 import { TVPosterCard } from "./TVPosterCard";
 import { TVSeriesSeasonCard } from "./TVSeriesSeasonCard";
@@ -47,9 +51,8 @@ test.each([
     (node) => typeof node.props.onFocus === "function",
   )[0];
   await fireEvent(button, "focus");
-  const owners = screen.container.queryAll(
-    (node) => StyleSheet.flatten(node.props.style)?.shadowOpacity > 0,
-  );
+  const owners = activeShadowOwners();
+  expect(inefficientShadowOwners()).toHaveLength(0);
   expect(owners).toHaveLength(1);
   expect(owners[0]).toHaveStyle({
     backgroundColor: "#1a1a1a",

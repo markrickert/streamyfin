@@ -1,5 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet, View } from "react-native";
+import {
+  activeShadowOwners,
+  inefficientShadowOwners,
+} from "@/test-utils/nativeShadows";
 import { scaleSize } from "@/utils/scaleSize";
 import { TVFocusablePoster } from "./TVFocusablePoster";
 
@@ -17,6 +21,7 @@ test.each([12, 80])(
     );
     const art = screen.getByTestId("art");
     await fireEvent(art, "focus");
+    expect(inefficientShadowOwners()).toHaveLength(0);
     expect(art.parent).toHaveStyle({
       backgroundColor: "#1a1a1a",
       borderRadius,
@@ -48,9 +53,7 @@ test("a translucent card keeps the same ring through focus and blur", async () =
   expect(
     StyleSheet.flatten(card.parent?.props.style)?.backgroundColor,
   ).toBeUndefined();
-  expect(StyleSheet.flatten(card.parent?.props.style)?.shadowOpacity ?? 0).toBe(
-    0,
-  );
+  expect(activeShadowOwners()).toHaveLength(0);
   await fireEvent(card, "blur");
   expect(ring).toHaveStyle({ borderColor: "transparent" });
 });
