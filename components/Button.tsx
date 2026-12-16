@@ -110,7 +110,11 @@ export const Button: React.FC<PropsWithChildren<ButtonProps>> = ({
       useNativeDriver: true,
     }).start();
 
-  const colorClasses = getColorClasses(color, variant, focused);
+  const colorClasses = getColorClasses(
+    Platform.isTV && color === "purple" ? "black" : color,
+    variant,
+    focused,
+  );
 
   const lightHapticFeedback = useHaptic("light");
 
@@ -133,16 +137,22 @@ export const Button: React.FC<PropsWithChildren<ButtonProps>> = ({
       <Animated.View
         style={{
           transform: [{ scale }],
-          shadowColor: "#ffffff",
-          shadowOffset: { width: 0, height: 0 },
-          shadowOpacity: focused ? 0.5 : 0,
-          shadowRadius: focused ? scaleSize(10) : 0,
           elevation: focused ? 12 : 0, // Android glow
         }}
       >
         <View
           style={{
             borderRadius: scaleSize(16),
+            borderWidth: scaleSize(2),
+            borderColor: focused
+              ? "#fff"
+              : variant === "border"
+                ? "rgba(255,255,255,0.5)"
+                : "transparent",
+            ...(color === "white" &&
+              variant === "solid" && {
+                backgroundColor: focused ? "#fff" : "rgba(255,255,255,0.7)",
+              }),
             paddingVertical: scaleSize(14),
             alignItems: "center",
             justifyContent: "center",

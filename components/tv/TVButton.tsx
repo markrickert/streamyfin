@@ -126,8 +126,8 @@ export const TVButton: React.FC<TVButtonProps> = ({
             // the scale animation, matching leanback conventions.
             shadowColor: "#fff",
             shadowOffset: { width: 0, height: 0 },
-            shadowOpacity: focused ? 0.5 : 0,
-            shadowRadius: focused ? scaleSize(15) : 0,
+            shadowOpacity: focused && variant === "primary" ? 0.5 : 0,
+            shadowRadius: scaleSize(15),
           }}
         >
           {children}

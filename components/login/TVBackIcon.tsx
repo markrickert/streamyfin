@@ -35,10 +35,6 @@ export const TVBackIcon = React.forwardRef<ViewInstance, TVBackIconProps>(
             {
               alignItems: "center",
               width: scaleSize(160),
-              shadowColor: "#fff",
-              shadowOffset: { width: 0, height: 0 },
-              shadowOpacity: focused ? 0.5 : 0,
-              shadowRadius: focused ? scaleSize(16) : 0,
             },
           ]}
         >

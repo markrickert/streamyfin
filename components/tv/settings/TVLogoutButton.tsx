@@ -28,19 +28,13 @@ export const TVLogoutButton: React.FC<TVLogoutButtonProps> = ({
       disabled={disabled}
       focusable={!disabled}
     >
-      <Animated.View
-        style={[
-          animatedStyle,
-          {
+      <Animated.View style={animatedStyle}>
+        <View
+          style={{
             shadowColor: "#ef4444",
             shadowOffset: { width: 0, height: 0 },
             shadowOpacity: focused ? 0.6 : 0,
-            shadowRadius: focused ? 20 : 0,
-          },
-        ]}
-      >
-        <View
-          style={{
+            shadowRadius: 20,
             backgroundColor: focused ? "#ef4444" : "rgba(239, 68, 68, 0.8)",
             borderRadius: scaleSize(12),
             paddingVertical: scaleSize(18),
