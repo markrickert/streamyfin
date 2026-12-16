@@ -1,5 +1,4 @@
 import { Ionicons } from "@expo/vector-icons";
-import { BlurView } from "expo-blur";
 import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -15,7 +14,9 @@ import {
 } from "react-native";
 import { Text } from "@/components/common/Text";
 import { useTVFocusAnimation } from "@/components/tv";
+import { TVSheetBackdrop } from "@/components/tv/TVSheetBackdrop";
 import { tvSheetBacking } from "@/components/tv/tvSheetBacking";
+import { TVSheetTiming } from "@/constants/TVSheet";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import { useAndroidKeyboardHeight } from "@/hooks/useAndroidKeyboardHeight";
 import { useTVBackPress } from "@/hooks/useTVBackPress";
@@ -190,13 +191,13 @@ export const TVPasswordEntryModal: React.FC<TVPasswordEntryModalProps> = ({
       Animated.parallel([
         Animated.timing(overlayOpacity, {
           toValue: 1,
-          duration: 250,
+          duration: TVSheetTiming.fadeInMs,
           easing: Easing.out(Easing.quad),
           useNativeDriver: true,
         }),
         Animated.timing(sheetTranslateY, {
           toValue: 0,
-          duration: 300,
+          duration: TVSheetTiming.slideInMs,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
@@ -245,7 +246,8 @@ export const TVPasswordEntryModal: React.FC<TVPasswordEntryModalProps> = ({
   if (!visible) return null;
 
   return (
-    <Animated.View style={[styles.overlay, { opacity: overlayOpacity }]}>
+    <View style={styles.overlay}>
+      <TVSheetBackdrop opacity={overlayOpacity} />
       <View
         style={[styles.keyboardAvoidingView, { paddingBottom: keyboardHeight }]}
         testID='tv-password-keyboard-avoidance'
@@ -256,7 +258,7 @@ export const TVPasswordEntryModal: React.FC<TVPasswordEntryModalProps> = ({
             { transform: [{ translateY: sheetTranslateY }] },
           ]}
         >
-          <BlurView intensity={80} tint='dark' style={styles.blurContainer}>
+          <View style={styles.panelSurface}>
             <TVFocusGuideView
               autoFocus
               trapFocusUp
@@ -314,10 +316,10 @@ export const TVPasswordEntryModal: React.FC<TVPasswordEntryModalProps> = ({
                 />
               </View>
             </TVFocusGuideView>
-          </BlurView>
+          </View>
         </Animated.View>
       </View>
-    </Animated.View>
+    </View>
   );
 };
 
@@ -328,7 +330,6 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
     justifyContent: "flex-end",
     zIndex: 1000,
   },
@@ -339,7 +340,7 @@ const styles = StyleSheet.create({
   sheetContainer: {
     width: "100%",
   },
-  blurContainer: {
+  panelSurface: {
     borderTopLeftRadius: scaleSize(24),
     borderTopRightRadius: scaleSize(24),
     overflow: "hidden",

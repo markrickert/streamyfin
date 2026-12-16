@@ -1,9 +1,9 @@
-import { BlurView } from "expo-blur";
 import type { FC } from "react";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, View } from "react-native";
 import { Text } from "@/components/common/Text";
+import { TVSurfaceStyles } from "@/components/tv/tvSurfaceStyles";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 
 export type AutoSubtitleNoticeKind = "enabled" | "restart-required" | "none";
@@ -63,13 +63,14 @@ export const AutoSubtitleNotice: FC<{
       }}
     >
       {Platform.isTV ? (
-        <BlurView
-          intensity={80}
-          tint='dark'
-          style={{ paddingHorizontal: 24, paddingVertical: 14 }}
+        <View
+          style={[
+            TVSurfaceStyles.playback,
+            { borderRadius: 12, paddingHorizontal: 24, paddingVertical: 14 },
+          ]}
         >
           {label}
-        </BlurView>
+        </View>
       ) : (
         <View
           style={{

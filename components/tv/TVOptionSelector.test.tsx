@@ -1,5 +1,6 @@
 import { act, render, screen } from "@testing-library/react-native";
 import type { TestInstance } from "test-renderer";
+import { trackBlurViews } from "@/test-utils/stubModules";
 import { TVOptionSelector } from "./TVOptionSelector";
 
 jest.mock("@/constants/TVTypography", () => ({
@@ -46,6 +47,7 @@ afterEach(() => {
 });
 
 test("renders its options and Cancel before the focus timer fires", async () => {
+  const blur = trackBlurViews();
   await render(
     <TVOptionSelector
       visible
@@ -65,4 +67,5 @@ test("renders its options and Cancel before the focus timer fires", async () => 
 
   expect(preferredFocusOf(screen.getByText("English"))).toBe(true);
   expect(preferredFocusOf(screen.getByText("French"))).toBe(false);
+  expect(blur).not.toHaveBeenCalled();
 });

@@ -1,6 +1,5 @@
 import type { Api } from "@jellyfin/sdk";
 import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client";
-import { BlurView } from "expo-blur";
 import { type FC, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -21,6 +20,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { Image } from "@/components/common/ServerImage";
 import { Text } from "@/components/common/Text";
+import { TVSurfaceStyles } from "@/components/tv/tvSurfaceStyles";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import { getItemImageUrl } from "@/utils/jellyfin/image/getItemImageUrl";
 import { scaleSize } from "@/utils/scaleSize";
@@ -166,39 +166,42 @@ export const TVNextEpisodeCountdown: FC<TVNextEpisodeCountdownProps> = ({
         hasTVPreferredFocus={hasTVPreferredFocus}
         focusable={true}
       >
-        <RNAnimated.View style={[animatedStyle, focused && styles.focusedCard]}>
-          <BlurView intensity={80} tint='dark' style={styles.blur}>
-            <View style={styles.innerContainer}>
-              {imageUrl && (
-                <Image
-                  source={{ uri: imageUrl }}
-                  style={styles.thumbnail}
-                  contentFit='cover'
-                />
-              )}
+        <RNAnimated.View
+          style={[
+            animatedStyle,
+            TVSurfaceStyles.playback,
+            styles.card,
+            focused && styles.focusedCard,
+          ]}
+        >
+          {imageUrl && (
+            <Image
+              source={{ uri: imageUrl }}
+              style={styles.thumbnail}
+              contentFit='cover'
+            />
+          )}
 
-              <View style={styles.content}>
-                <Text style={styles.label}>
-                  {t(isEpisode ? "player.next_episode" : "player.up_next")}
-                </Text>
+          <View style={styles.content}>
+            <Text style={styles.label}>
+              {t(isEpisode ? "player.next_episode" : "player.up_next")}
+            </Text>
 
-                <Text style={styles.seriesName} numberOfLines={1}>
-                  {isEpisode ? nextItem.SeriesName : nextItem.Name}
-                </Text>
+            <Text style={styles.seriesName} numberOfLines={1}>
+              {isEpisode ? nextItem.SeriesName : nextItem.Name}
+            </Text>
 
-                {isEpisode && (
-                  <Text style={styles.episodeInfo} numberOfLines={1}>
-                    S{nextItem.ParentIndexNumber}E{nextItem.IndexNumber} -{" "}
-                    {nextItem.Name}
-                  </Text>
-                )}
+            {isEpisode && (
+              <Text style={styles.episodeInfo} numberOfLines={1}>
+                S{nextItem.ParentIndexNumber}E{nextItem.IndexNumber} -{" "}
+                {nextItem.Name}
+              </Text>
+            )}
 
-                <View style={styles.progressContainer}>
-                  <Animated.View style={[styles.progressBar, progressStyle]} />
-                </View>
-              </View>
+            <View style={styles.progressContainer}>
+              <Animated.View style={[styles.progressBar, progressStyle]} />
             </View>
-          </BlurView>
+          </View>
         </RNAnimated.View>
       </Pressable>
       {downDestination && (
@@ -219,16 +222,12 @@ const createStyles = (typography: ReturnType<typeof useScaledTVTypography>) =>
       zIndex: 100,
     },
     focusedCard: {
-      shadowColor: "#fff",
-      shadowOffset: { width: 0, height: 0 },
-      shadowOpacity: 0.6,
-      shadowRadius: scaleSize(16),
+      borderColor: "#fff",
     },
-    blur: {
+    card: {
+      borderWidth: scaleSize(2),
       borderRadius: scaleSize(16),
       overflow: "hidden",
-    },
-    innerContainer: {
       flexDirection: "row",
       alignItems: "stretch",
     },

@@ -1,5 +1,5 @@
-import { BlurView } from "expo-blur";
 import { Platform, StyleSheet, View, type ViewProps } from "react-native";
+import { TVSurfaceStyles } from "@/components/tv/tvSurfaceStyles";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import { GlassSurface } from "./common/GlassSurface";
 import { Text } from "./common/Text";
@@ -40,43 +40,34 @@ export const Badge: React.FC<Props> = ({
     );
   }
 
-  // On TV, use BlurView for consistent styling
   if (Platform.isTV) {
     return (
-      <BlurView
-        intensity={10}
-        tint='light'
-        style={{
-          borderRadius: 8,
-          overflow: "hidden",
-          alignSelf: "flex-start",
-          flexShrink: 1,
-          flexGrow: 0,
-        }}
+      <View
+        style={[
+          TVSurfaceStyles.glass,
+          {
+            borderRadius: 8,
+            alignSelf: "flex-start",
+            flexShrink: 1,
+            flexGrow: 0,
+            paddingVertical: 10,
+            paddingHorizontal: 16,
+            flexDirection: "row",
+            alignItems: "center",
+          },
+          props.style,
+        ]}
       >
-        <View
-          style={[
-            {
-              paddingVertical: 10,
-              paddingHorizontal: 16,
-              flexDirection: "row",
-              alignItems: "center",
-              backgroundColor: "rgba(0,0,0,0.3)",
-            },
-            props.style,
-          ]}
+        {iconLeft && <View style={{ marginRight: 8 }}>{iconLeft}</View>}
+        <Text
+          style={{
+            fontSize: typography.callout,
+            color: "#E5E7EB",
+          }}
         >
-          {iconLeft && <View style={{ marginRight: 8 }}>{iconLeft}</View>}
-          <Text
-            style={{
-              fontSize: typography.callout,
-              color: "#E5E7EB",
-            }}
-          >
-            {text}
-          </Text>
-        </View>
-      </BlurView>
+          {text}
+        </Text>
+      </View>
     );
   }
 

@@ -1,6 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
-import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { useIsFocused, useLocalSearchParams, useSegments } from "expo-router";
 import { useAtomValue } from "jotai";
@@ -32,6 +31,7 @@ import { SeerrRequestIcon } from "@/components/seerr/SeerrRequestIcon";
 import { TVSeerrSeasons } from "@/components/seerr/tv/TVSeerrSeasons";
 import { TVButton } from "@/components/tv";
 import { useTVFocusAnimation } from "@/components/tv/hooks/useTVFocusAnimation";
+import { TVSurfaceStyles } from "@/components/tv/tvSurfaceStyles";
 import { SEERR_BACKDROP_SIZE } from "@/constants/Seerr";
 import {
   TV_DETAIL_HEADER_MIN_HEIGHT_RATIO,
@@ -119,8 +119,8 @@ const TVCastCard: React.FC<TVCastCardProps> = ({
             overflow: "hidden",
             backgroundColor: "rgba(255,255,255,0.1)",
             marginBottom: 12,
-            borderWidth: focused ? 3 : 0,
-            borderColor: "#fff",
+            borderWidth: 3,
+            borderColor: focused ? "#fff" : "transparent",
           }}
         >
           {profileUrl ? (
@@ -555,10 +555,6 @@ export const TVSeerrPage: React.FC = () => {
                 aspectRatio: 2 / 3,
                 borderRadius: 16,
                 overflow: "hidden",
-                shadowColor: "#000",
-                shadowOffset: { width: 0, height: 10 },
-                shadowOpacity: 0.5,
-                shadowRadius: 20,
               }}
             >
               {posterUrl ? (
@@ -634,34 +630,28 @@ export const TVSeerrPage: React.FC = () => {
 
             {/* Overview */}
             {(details?.overview || result.overview) && (
-              <BlurView
-                intensity={10}
-                tint='light'
-                style={{
-                  borderRadius: 8,
-                  overflow: "hidden",
-                  maxWidth: windowWidth * TV_DETAIL_OVERVIEW_MAX_WIDTH_RATIO,
-                  marginBottom: 32,
-                }}
-              >
-                <View
-                  style={{
+              <View
+                style={[
+                  TVSurfaceStyles.glass,
+                  {
+                    borderRadius: 8,
+                    maxWidth: windowWidth * TV_DETAIL_OVERVIEW_MAX_WIDTH_RATIO,
+                    marginBottom: 32,
                     padding: 16,
-                    backgroundColor: "rgba(0,0,0,0.3)",
+                  },
+                ]}
+              >
+                <Text
+                  style={{
+                    fontSize: typography.body,
+                    color: "#E5E7EB",
+                    lineHeight: 32,
                   }}
+                  numberOfLines={4}
                 >
-                  <Text
-                    style={{
-                      fontSize: typography.body,
-                      color: "#E5E7EB",
-                      lineHeight: 32,
-                    }}
-                    numberOfLines={4}
-                  >
-                    {details?.overview || result.overview}
-                  </Text>
-                </View>
-              </BlurView>
+                  {details?.overview || result.overview}
+                </Text>
+              </View>
             )}
 
             {/* Action buttons. Keyed by focusEpoch so a closed modal can

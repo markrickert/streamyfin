@@ -10,6 +10,7 @@ export interface TVOptionCardProps {
   label: string;
   sublabel?: string;
   selected: boolean;
+  compact?: boolean;
   hasTVPreferredFocus?: boolean;
   onPress: () => void;
   width?: number;
@@ -22,6 +23,7 @@ export const TVOptionCard = React.forwardRef<ViewInstance, TVOptionCardProps>(
       label,
       sublabel,
       selected,
+      compact = false,
       hasTVPreferredFocus = false,
       onPress,
       width = 160,
@@ -30,6 +32,7 @@ export const TVOptionCard = React.forwardRef<ViewInstance, TVOptionCardProps>(
     ref,
   ) => {
     const typography = useScaledTVTypography();
+    const showCheckmark = selected && !compact;
     const { focused, handleFocus, handleBlur, animatedStyle } =
       useTVFocusAnimation({ scaleAmount: 1.05 });
 
@@ -53,31 +56,32 @@ export const TVOptionCard = React.forwardRef<ViewInstance, TVOptionCardProps>(
                   ? "rgba(255,255,255,0.15)"
                   : "rgba(255,255,255,0.08)",
               borderRadius: scaleSize(14),
-              borderWidth: focused ? 0 : selected ? scaleSize(2) : 0,
-              borderColor: "rgba(255,255,255,0.6)",
+              borderWidth: scaleSize(2),
+              borderColor: focused
+                ? "#fff"
+                : selected
+                  ? "rgba(255,255,255,0.6)"
+                  : "transparent",
               justifyContent: "center",
               alignItems: "center",
               paddingHorizontal: scaleSize(12),
             },
           ]}
         >
-          {/* Selected + unfocused: label and checkmark form a centered group.
-              The left padding offsets the checkmark's width so the label stays
-              optically centered. Without a checkmark, no offset → label centered. */}
+          {/* Reserve the checkmark's space so focus cannot rewrap the label. */}
           <View
             style={{
               flexDirection: "row",
               alignItems: "center",
               justifyContent: "center",
-              // Offset checkmark width only when it's shown, else label sits right.
-              paddingLeft: selected && !focused ? scaleSize(10) : 0,
+              paddingLeft: showCheckmark ? scaleSize(10) : 0,
             }}
           >
             <Text
               style={{
                 fontSize: typography.callout,
                 color: focused ? "#000" : "#fff",
-                fontWeight: focused || selected ? "600" : "400",
+                fontWeight: selected ? "600" : "400",
                 textAlign: "center",
                 flexShrink: 1,
               }}
@@ -85,11 +89,11 @@ export const TVOptionCard = React.forwardRef<ViewInstance, TVOptionCardProps>(
             >
               {label}
             </Text>
-            {selected && !focused && (
+            {showCheckmark && (
               <Ionicons
                 name='checkmark'
                 size={scaleSize(26)}
-                color='rgba(255,255,255,0.8)'
+                color={focused ? "transparent" : "rgba(255,255,255,0.8)"}
                 style={{ marginLeft: scaleSize(8), flexShrink: 0 }}
               />
             )}

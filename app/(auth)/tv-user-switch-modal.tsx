@@ -1,4 +1,3 @@
-import { BlurView } from "expo-blur";
 import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,12 +7,15 @@ import {
   ScrollView,
   StyleSheet,
   TVFocusGuideView,
+  View,
   type ViewInstance,
 } from "react-native";
 import { Text } from "@/components/common/Text";
 import { TVPasswordEntryModal } from "@/components/login/TVPasswordEntryModal";
 import { TVPINEntryModal } from "@/components/login/TVPINEntryModal";
+import { TVSheetBackdrop } from "@/components/tv/TVSheetBackdrop";
 import { TVUserCard } from "@/components/tv/TVUserCard";
+import { tvSheetBacking } from "@/components/tv/tvSheetBacking";
 import { TVSheetTiming } from "@/constants/TVSheet";
 import useRouter from "@/hooks/useAppRouter";
 import { useTVBackPress } from "@/hooks/useTVBackPress";
@@ -169,14 +171,15 @@ export default function TVUserSwitchModalPage() {
   }
 
   return (
-    <Animated.View style={[styles.overlay, { opacity: overlayOpacity }]}>
+    <View style={styles.overlay}>
+      <TVSheetBackdrop opacity={overlayOpacity} />
       <Animated.View
         style={[
           styles.sheetContainer,
           { transform: [{ translateY: sheetTranslateY }] },
         ]}
       >
-        <BlurView intensity={80} tint='dark' style={styles.blurContainer}>
+        <View style={[styles.panelSurface, tvSheetBacking()]}>
           <TVFocusGuideView
             autoFocus
             trapFocusUp
@@ -213,22 +216,21 @@ export default function TVUserSwitchModalPage() {
               </ScrollView>
             )}
           </TVFocusGuideView>
-        </BlurView>
+        </View>
       </Animated.View>
-    </Animated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
     justifyContent: "flex-end",
   },
   sheetContainer: {
     width: "100%",
   },
-  blurContainer: {
+  panelSurface: {
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     overflow: "hidden",

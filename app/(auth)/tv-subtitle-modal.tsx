@@ -1,5 +1,4 @@
 import { Ionicons } from "@expo/vector-icons";
-import { BlurView } from "expo-blur";
 import { useAtomValue } from "jotai";
 import React, {
   useCallback,
@@ -22,6 +21,8 @@ import {
 } from "react-native";
 import { Text } from "@/components/common/Text";
 import { TVTabButton, useTVFocusAnimation } from "@/components/tv";
+import { TVSheetBackdrop } from "@/components/tv/TVSheetBackdrop";
+import { tvSheetBacking } from "@/components/tv/tvSheetBacking";
 import type { Track } from "@/components/video-player/controls/types";
 import { TVSheetTiming } from "@/constants/TVSheet";
 import { useScaledTVTypography } from "@/constants/TVTypography";
@@ -813,14 +814,15 @@ export default function TVSubtitleModal() {
   }
 
   return (
-    <Animated.View style={[styles.overlay, { opacity: overlayOpacity }]}>
+    <View style={styles.overlay}>
+      <TVSheetBackdrop opacity={overlayOpacity} color='rgba(0, 0, 0, 0.6)' />
       <Animated.View
         style={[
           styles.sheetContainer,
           { transform: [{ translateY: sheetTranslateY }] },
         ]}
       >
-        <BlurView intensity={90} tint='dark' style={styles.blurContainer}>
+        <View style={[styles.panelSurface, tvSheetBacking()]}>
           <TVFocusGuideView
             autoFocus
             trapFocusUp
@@ -1171,22 +1173,21 @@ export default function TVSubtitleModal() {
               </View>
             )}
           </TVFocusGuideView>
-        </BlurView>
+        </View>
       </Animated.View>
-    </Animated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.6)",
     justifyContent: "flex-end",
   },
   sheetContainer: {
     maxHeight: "70%",
   },
-  blurContainer: {
+  panelSurface: {
     borderTopLeftRadius: scaleSize(24),
     borderTopRightRadius: scaleSize(24),
     overflow: "hidden",

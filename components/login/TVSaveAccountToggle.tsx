@@ -1,6 +1,7 @@
-import React, { useRef, useState } from "react";
-import { Animated, Easing, Pressable, View } from "react-native";
+import type React from "react";
+import { Animated, Pressable, View } from "react-native";
 import { Text } from "@/components/common/Text";
+import { useTVFocusAnimation } from "@/components/tv/hooks/useTVFocusAnimation";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import { scaleSize } from "@/utils/scaleSize";
 
@@ -20,36 +21,12 @@ export const TVSaveAccountToggle: React.FC<TVSaveAccountToggleProps> = ({
   disabled = false,
 }) => {
   const typography = useScaledTVTypography();
-  const [isFocused, setIsFocused] = useState(false);
-  const scale = useRef(new Animated.Value(1)).current;
-  const glowOpacity = useRef(new Animated.Value(0)).current;
-
-  const animateFocus = (focused: boolean) => {
-    Animated.parallel([
-      Animated.timing(scale, {
-        toValue: focused ? 1.02 : 1,
-        duration: 150,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
-      }),
-      Animated.timing(glowOpacity, {
-        toValue: focused ? 0.6 : 0,
-        duration: 150,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
-      }),
-    ]).start();
-  };
-
-  const handleFocus = () => {
-    setIsFocused(true);
-    animateFocus(true);
-  };
-
-  const handleBlur = () => {
-    setIsFocused(false);
-    animateFocus(false);
-  };
+  const {
+    focused: isFocused,
+    handleFocus,
+    handleBlur,
+    animatedStyle,
+  } = useTVFocusAnimation({ scaleAmount: 1.02 });
 
   return (
     <Pressable
@@ -60,18 +37,7 @@ export const TVSaveAccountToggle: React.FC<TVSaveAccountToggleProps> = ({
       disabled={disabled}
       focusable={!disabled}
     >
-      <Animated.View
-        style={[
-          {
-            transform: [{ scale }],
-            shadowColor: "#fff",
-            shadowOffset: { width: 0, height: 0 },
-            shadowRadius: 16,
-            elevation: 8,
-          },
-          { shadowOpacity: glowOpacity },
-        ]}
-      >
+      <Animated.View style={animatedStyle}>
         <View
           style={{
             backgroundColor: isFocused ? "#2a2a2a" : "#1a1a1a",

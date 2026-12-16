@@ -1,5 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react-native";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react-native";
 import { createStore, Provider as JotaiProvider } from "jotai";
 import { Platform } from "react-native";
 import { TVPadding } from "@/constants/TVSizes";
@@ -7,6 +12,7 @@ import { TVOS_TAB_BAR_TOP_INSET } from "@/constants/Values";
 import { apiAtom } from "@/providers/JellyfinProvider";
 import { makeApi } from "@/test-utils/jellyfinApi";
 import { UnderNativeTabs } from "@/test-utils/nativeTabs";
+import { trackBlurViews } from "@/test-utils/stubModules";
 import { logAndCaptureError } from "@/utils/log";
 import { scaleSize } from "@/utils/scaleSize";
 import { TVLibraries } from "./TVLibraries";
@@ -93,6 +99,26 @@ describe("TVLibraries", () => {
       });
     },
   );
+
+  test("focus keeps the library row border in place without blurring the icon", async () => {
+    const blur = trackBlurViews();
+    await renderLibraries([MOVIES]);
+    await screen.findByText("12 library.item_types.movies");
+    const button = screen.container.queryAll(
+      (node) => typeof node.props.onFocus === "function",
+    )[0];
+    const row = button.children[0];
+    const resting = { borderWidth: scaleSize(4), borderColor: "transparent" };
+    expect(row).toHaveStyle(resting);
+    await fireEvent(button, "focus");
+    expect(row).toHaveStyle({
+      borderWidth: scaleSize(4),
+      borderColor: "#FFFFFF",
+    });
+    await fireEvent(button, "blur");
+    expect(row).toHaveStyle(resting);
+    expect(blur).not.toHaveBeenCalled();
+  });
 
   // Channels are not children of the Live TV view: counting its items gives 0.
   test("counts the channels of the Live TV view", async () => {

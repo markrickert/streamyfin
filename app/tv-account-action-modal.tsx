@@ -1,5 +1,4 @@
 import { Ionicons } from "@expo/vector-icons";
-import { BlurView } from "expo-blur";
 import { useAtomValue } from "jotai";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,8 +8,12 @@ import {
   Pressable,
   ScrollView,
   TVFocusGuideView,
+  View,
 } from "react-native";
 import { Text } from "@/components/common/Text";
+import { TVSheetBackdrop } from "@/components/tv/TVSheetBackdrop";
+import { tvSheetBacking } from "@/components/tv/tvSheetBacking";
+import { TVSheetTiming } from "@/constants/TVSheet";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import useRouter from "@/hooks/useAppRouter";
 import { tvAccountActionModalAtom } from "@/utils/atoms/tvAccountActionModal";
@@ -122,13 +125,13 @@ export default function TVAccountActionModalPage() {
     Animated.parallel([
       Animated.timing(overlayOpacity, {
         toValue: 1,
-        duration: 250,
+        duration: TVSheetTiming.fadeInMs,
         easing: Easing.out(Easing.quad),
         useNativeDriver: true,
       }),
       Animated.timing(sheetTranslateY, {
         toValue: 0,
-        duration: 300,
+        duration: TVSheetTiming.slideInMs,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
@@ -156,28 +159,28 @@ export default function TVAccountActionModalPage() {
   }
 
   return (
-    <Animated.View
+    <View
       style={{
         flex: 1,
-        backgroundColor: "rgba(0, 0, 0, 0.5)",
         justifyContent: "flex-end",
-        opacity: overlayOpacity,
       }}
     >
+      <TVSheetBackdrop opacity={overlayOpacity} />
       <Animated.View
         style={{
           width: "100%",
           transform: [{ translateY: sheetTranslateY }],
         }}
       >
-        <BlurView
-          intensity={80}
-          tint='dark'
-          style={{
-            borderTopLeftRadius: 24,
-            borderTopRightRadius: 24,
-            overflow: "hidden",
-          }}
+        <View
+          style={[
+            {
+              borderTopLeftRadius: 24,
+              borderTopRightRadius: 24,
+              overflow: "hidden",
+            },
+            tvSheetBacking(),
+          ]}
         >
           <TVFocusGuideView
             autoFocus
@@ -244,8 +247,8 @@ export default function TVAccountActionModalPage() {
               </ScrollView>
             )}
           </TVFocusGuideView>
-        </BlurView>
+        </View>
       </Animated.View>
-    </Animated.View>
+    </View>
   );
 }

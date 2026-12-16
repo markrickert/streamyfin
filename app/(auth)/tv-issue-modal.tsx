@@ -1,4 +1,3 @@
-import { BlurView } from "expo-blur";
 import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,6 +12,9 @@ import {
 import { Text } from "@/components/common/Text";
 import { TVButton, TVOptionCard } from "@/components/tv";
 import { TVSettingsTextInput } from "@/components/tv/settings/TVSettingsTextInput";
+import { TVSheetBackdrop } from "@/components/tv/TVSheetBackdrop";
+import { tvSheetBacking } from "@/components/tv/tvSheetBacking";
+import { TVSheetTiming } from "@/constants/TVSheet";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import useRouter from "@/hooks/useAppRouter";
 import { useSeerr } from "@/hooks/useSeerr";
@@ -56,13 +58,13 @@ export default function TVIssueModal() {
     Animated.parallel([
       Animated.timing(overlayOpacity, {
         toValue: 1,
-        duration: 250,
+        duration: TVSheetTiming.fadeInMs,
         easing: Easing.out(Easing.quad),
         useNativeDriver: true,
       }),
       Animated.timing(sheetTranslateY, {
         toValue: 0,
-        duration: 300,
+        duration: TVSheetTiming.slideInMs,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
@@ -107,9 +109,10 @@ export default function TVIssueModal() {
   if (!modalState) return null;
 
   return (
-    <Animated.View style={[styles.overlay, { opacity: overlayOpacity }]}>
+    <View style={styles.overlay}>
+      <TVSheetBackdrop opacity={overlayOpacity} />
       <Animated.View style={{ transform: [{ translateY: sheetTranslateY }] }}>
-        <BlurView intensity={80} tint='dark' style={styles.sheet}>
+        <View style={[styles.sheet, tvSheetBacking()]}>
           <TVFocusGuideView
             autoFocus
             trapFocusUp
@@ -189,16 +192,15 @@ export default function TVIssueModal() {
               </TVButton>
             </View>
           </TVFocusGuideView>
-        </BlurView>
+        </View>
       </Animated.View>
-    </Animated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
     justifyContent: "flex-end",
   },
   sheet: {

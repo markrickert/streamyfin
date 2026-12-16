@@ -124,10 +124,6 @@ const HeroCard: React.FC<HeroCardProps> = React.memo(
             transform: [{ scale }],
             borderWidth: scaleSize(2),
             borderColor: focused ? "#FFFFFF" : "transparent",
-            shadowColor: "#FFFFFF",
-            shadowOffset: { width: 0, height: 0 },
-            shadowOpacity: focused ? 0.6 : 0,
-            shadowRadius: focused ? scaleSize(20) : 0,
           }}
         >
           {posterSource ? (

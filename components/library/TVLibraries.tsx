@@ -9,14 +9,12 @@ import {
   getUserViewApi,
 } from "@jellyfin/sdk/lib/utils/api";
 import { useQuery } from "@tanstack/react-query";
-import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { useAtom } from "jotai";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Animated,
-  Easing,
   FlatList,
   Pressable,
   useWindowDimensions,
@@ -25,6 +23,8 @@ import {
 import { Image } from "@/components/common/ServerImage";
 import { Text } from "@/components/common/Text";
 import { Loader } from "@/components/Loader";
+import { useTVFocusAnimation } from "@/components/tv/hooks/useTVFocusAnimation";
+import { TVSurfaceColors } from "@/constants/Colors";
 import { getTVContentTop } from "@/constants/TVSizes";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import useRouter from "@/hooks/useAppRouter";
@@ -71,26 +71,8 @@ const TVLibraryRow: React.FC<{
   const { width: windowWidth } = useWindowDimensions();
   const { t } = useTranslation();
   const typography = useScaledTVTypography();
-  const [focused, setFocused] = useState(false);
-  const scale = useRef(new Animated.Value(1)).current;
-  const opacity = useRef(new Animated.Value(0.7)).current;
-
-  const animateTo = (toScale: number, toOpacity: number) => {
-    Animated.parallel([
-      Animated.timing(scale, {
-        toValue: toScale,
-        duration: 200,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
-      }),
-      Animated.timing(opacity, {
-        toValue: toOpacity,
-        duration: 200,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
-      }),
-    ]).start();
-  };
+  const { focused, handleFocus, handleBlur, animatedStyle } =
+    useTVFocusAnimation({ scaleAmount: 1.02, duration: 200 });
 
   const backdropUrl = useMemo(() => {
     // The row spans the window between its horizontal paddings.
@@ -123,32 +105,19 @@ const TVLibraryRow: React.FC<{
   }, [library.CollectionType, t]);
 
   return (
-    <Pressable
-      onPress={onPress}
-      onFocus={() => {
-        setFocused(true);
-        animateTo(1.02, 1);
-      }}
-      onBlur={() => {
-        setFocused(false);
-        animateTo(1, 0.7);
-      }}
-    >
+    <Pressable onPress={onPress} onFocus={handleFocus} onBlur={handleBlur}>
       <Animated.View
-        style={{
-          transform: [{ scale }],
-          opacity,
-          height: CARD_HEIGHT,
-          borderRadius: scaleSize(20),
-          overflow: "hidden",
-          backgroundColor: "#1a1a1a",
-          borderWidth: focused ? scaleSize(4) : 0,
-          borderColor: "#FFFFFF",
-          shadowColor: "#FFFFFF",
-          shadowOffset: { width: 0, height: 0 },
-          shadowOpacity: focused ? 0.3 : 0,
-          shadowRadius: focused ? scaleSize(30) : 0,
-        }}
+        style={[
+          animatedStyle,
+          {
+            height: CARD_HEIGHT,
+            borderRadius: scaleSize(20),
+            overflow: "hidden",
+            backgroundColor: "#1a1a1a",
+            borderWidth: scaleSize(4),
+            borderColor: focused ? "#FFFFFF" : "transparent",
+          },
+        ]}
       >
         {/* Background Image */}
         {backdropUrl && (
@@ -166,7 +135,11 @@ const TVLibraryRow: React.FC<{
 
         {/* Gradient Overlay */}
         <LinearGradient
-          colors={["rgba(0,0,0,0.3)", "rgba(0,0,0,0.8)"]}
+          colors={
+            focused
+              ? ["rgba(0,0,0,0.3)", "rgba(0,0,0,0.8)"]
+              : ["rgba(0,0,0,0.5)", "rgba(0,0,0,0.86)"]
+          }
           style={{
             position: "absolute",
             width: "100%",
@@ -184,21 +157,18 @@ const TVLibraryRow: React.FC<{
           }}
         >
           {/* Icon Container */}
-          <BlurView
-            intensity={60}
-            tint='dark'
+          <View
             style={{
               width: scaleSize(80),
               height: scaleSize(80),
               borderRadius: scaleSize(20),
               justifyContent: "center",
               alignItems: "center",
-              overflow: "hidden",
-              backgroundColor: "rgba(255,255,255,0.1)",
+              backgroundColor: TVSurfaceColors.scrim,
             }}
           >
             <Ionicons name={iconName} size={scaleSize(40)} color='#FFFFFF' />
-          </BlurView>
+          </View>
 
           {/* Text Content */}
           <View style={{ marginLeft: scaleSize(24), flex: 1 }}>

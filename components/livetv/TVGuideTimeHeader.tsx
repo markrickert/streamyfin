@@ -1,7 +1,7 @@
-import { BlurView } from "expo-blur";
 import React from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "@/components/common/Text";
+import { TVSurfaceColors } from "@/constants/Colors";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 
 interface TVGuideTimeHeaderProps {
@@ -34,7 +34,7 @@ export const TVGuideTimeHeader: React.FC<TVGuideTimeHeaderProps> = ({
   };
 
   return (
-    <BlurView intensity={40} tint='dark' style={styles.container}>
+    <View style={styles.container}>
       {hours.map((hour, index) => (
         <View key={index} style={[styles.hourCell, { width: pixelsPerHour }]}>
           <Text style={[styles.hourText, { fontSize: typography.callout }]}>
@@ -42,12 +42,13 @@ export const TVGuideTimeHeader: React.FC<TVGuideTimeHeaderProps> = ({
           </Text>
         </View>
       ))}
-    </BlurView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
+    backgroundColor: TVSurfaceColors.guide,
     flexDirection: "row",
     height: 44,
   },

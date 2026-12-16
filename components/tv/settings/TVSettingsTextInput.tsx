@@ -105,7 +105,7 @@ export const TVSettingsTextInput: React.FC<TVSettingsTextInputProps> = ({
             borderRadius: scaleSize(8),
             paddingVertical: scaleSize(12),
             paddingHorizontal: scaleSize(16),
-            borderWidth: focused ? scaleSize(2) : scaleSize(1),
+            borderWidth: scaleSize(2),
             borderColor: focused ? "#FFFFFF" : "#4B5563",
           }}
         />

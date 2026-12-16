@@ -83,7 +83,8 @@ Create a page file that reads the atom and renders the modal UI:
 import { useEffect, useRef } from "react";
 import { View, Pressable, Text } from "react-native";
 import { useAtom } from "jotai";
-import { BlurView } from "expo-blur";
+import { TVSheetBackdrop } from "@/components/tv/TVSheetBackdrop";
+import { tvSheetBacking } from "@/components/tv/tvSheetBacking";
 import useRouter from "@/hooks/useAppRouter";
 import { tvExampleModalAtom } from "@/utils/atoms/tvExampleModal";
 import { createSubmission } from "@/utils/submission";
@@ -116,25 +117,15 @@ export default function TVExampleModal() {
 
   return (
     <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-      {/* Background overlay */}
-      <Pressable
-        style={{
-          position: "absolute",
-          top: 0, left: 0, right: 0, bottom: 0,
-          backgroundColor: "rgba(0, 0, 0, 0.7)",
-        }}
-        onPress={close}
-      />
+      <TVSheetBackdrop />
 
       {/* Modal content */}
-      <BlurView
-        intensity={80}
-        tint="dark"
-        style={{
+      <View
+        style={[tvSheetBacking(), {
           padding: 32,
           borderRadius: 16,
           minWidth: 400,
-        }}
+        }]}
       >
         <Text style={{ color: "#fff", fontSize: 24 }}>
           {modalData.title}
@@ -157,7 +148,7 @@ export default function TVExampleModal() {
             </Text>
           )}
         </Pressable>
-      </BlurView>
+      </View>
     </View>
   );
 }
@@ -201,6 +192,9 @@ const MyComponent = () => {
 ### Reference Implementation
 
 See `useTVRequestModal` + `app/(auth)/tv-request-modal.tsx` for a complete working example.
+For a sliding sheet, pass the fade value to `TVSheetBackdrop` as `opacity`. Apply
+the translation to a sibling `Animated.View` containing the rounded panel.
+Keep the focus guide and any keyboard avoidance inside that panel's branch.
 
 ---
 
@@ -222,7 +216,8 @@ For simpler overlays that don't need back button navigation (like option selecto
 ```typescript
 import { useState } from "react";
 import { View, ScrollView, Pressable, Text } from "react-native";
-import { BlurView } from "expo-blur";
+import { TVSheetBackdrop } from "@/components/tv/TVSheetBackdrop";
+import { tvSheetBacking } from "@/components/tv/tvSheetBacking";
 
 const TVOptionSelector: React.FC<{
   options: { label: string; value: string }[];
@@ -240,19 +235,17 @@ const TVOptionSelector: React.FC<{
       style={{
         position: "absolute",
         top: 0, left: 0, right: 0, bottom: 0,
-        backgroundColor: "rgba(0, 0, 0, 0.5)",
         justifyContent: "flex-end",
         zIndex: 1000,
       }}
     >
-      <BlurView
-        intensity={80}
-        tint="dark"
-        style={{
+      <TVSheetBackdrop />
+      <View
+        style={[tvSheetBacking(), {
           borderTopLeftRadius: 24,
           borderTopRightRadius: 24,
           paddingVertical: 32,
-        }}
+        }]}
       >
         <ScrollView
           horizontal
@@ -277,7 +270,7 @@ const TVOptionSelector: React.FC<{
             />
           ))}
         </ScrollView>
-      </BlurView>
+      </View>
     </View>
   );
 };
@@ -327,8 +320,8 @@ const TVOptionCard: React.FC<{
           paddingHorizontal: 24,
           paddingVertical: 16,
           borderRadius: 12,
-          borderWidth: isSelected ? 2 : 0,
-          borderColor: "#fff",
+          borderWidth: 2,
+          borderColor: focused ? "#fff" : isSelected ? "rgba(255,255,255,0.6)" : "transparent",
         }}
       >
         <Text style={{ color: focused ? "#000" : "#fff", fontSize: 18 }}>
@@ -342,7 +335,8 @@ const TVOptionCard: React.FC<{
 
 ### Reference Implementation
 
-See `TVOptionSelector` and `TVOptionCard` in `components/ItemContent.tv.tsx`.
+See `components/tv/TVOptionSelector.tsx` and `components/tv/TVOptionCard.tsx`.
+The selector renders its cards immediately and delays only the focus request.
 
 ---
 

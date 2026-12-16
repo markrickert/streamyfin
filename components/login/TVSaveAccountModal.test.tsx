@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react-native";
 import { Platform, StyleSheet } from "react-native";
-import { TV_PANEL_BACKING } from "@/constants/Colors";
+import { TV_PANEL_BACKING, TVSurfaceColors } from "@/constants/Colors";
+import { trackBlurViews } from "@/test-utils/stubModules";
 import { TVSaveAccountModal } from "./TVSaveAccountModal";
 
 jest.mock("@/components/tv", () => ({
@@ -36,16 +37,18 @@ const panelBackground = () =>
 // Streamer, 2026-11-03).
 test("on Android TV the sheet draws a backing of its own over the form behind it", async () => {
   jest.replaceProperty(Platform, "OS", "android");
+  const blur = trackBlurViews();
   await renderSheet();
 
+  expect(blur).not.toHaveBeenCalled();
   expect(panelBackground()).toBe(TV_PANEL_BACKING);
 });
 
-// Apple TV really blurs behind the sheet, as behind its other sign-in sheets:
-// a backing there would turn the frosted glass into a flat panel.
-test("on Apple TV the sheet keeps its frosted glass", async () => {
+test("on Apple TV the sheet uses a translucent backing without live blur", async () => {
   jest.replaceProperty(Platform, "OS", "ios");
+  const blur = trackBlurViews();
   await renderSheet();
 
-  expect(panelBackground()).toBeUndefined();
+  expect(blur).not.toHaveBeenCalled();
+  expect(panelBackground()).toBe(TVSurfaceColors.sheet);
 });

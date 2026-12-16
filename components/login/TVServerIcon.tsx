@@ -147,8 +147,8 @@ export const TVServerIcon = React.forwardRef<ViewInstance, TVServerIconProps>(
               borderRadius: scaleSize(70),
               overflow: "hidden",
               marginBottom: scaleSize(14),
-              borderWidth: focused ? scaleSize(3) : 0,
-              borderColor: "#fff",
+              borderWidth: scaleSize(3),
+              borderColor: focused ? "#fff" : "transparent",
             }}
           >
             <LinearGradient

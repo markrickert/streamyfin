@@ -1,14 +1,16 @@
-import { BlurView } from "expo-blur";
 import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useRef } from "react";
 import {
   Animated,
   Easing,
-  Platform,
   StyleSheet,
   TVFocusGuideView,
+  View,
 } from "react-native";
 import { TVSyncPlaySheet } from "@/components/syncplay/TVSyncPlaySheet";
+import { TVSheetBackdrop } from "@/components/tv/TVSheetBackdrop";
+import { tvSheetBacking } from "@/components/tv/tvSheetBacking";
+import { TVSheetTiming } from "@/constants/TVSheet";
 import useRouter from "@/hooks/useAppRouter";
 import { useTVBackPress } from "@/hooks/useTVBackPress";
 import { tvSyncPlayModalAtom } from "@/utils/atoms/tvSyncPlayModal";
@@ -29,13 +31,13 @@ export default function TVSyncPlayModal() {
     Animated.parallel([
       Animated.timing(overlayOpacity, {
         toValue: 1,
-        duration: 250,
+        duration: TVSheetTiming.fadeInMs,
         easing: Easing.out(Easing.quad),
         useNativeDriver: true,
       }),
       Animated.timing(sheetTranslateY, {
         toValue: 0,
-        duration: 300,
+        duration: TVSheetTiming.slideInMs,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
@@ -51,9 +53,10 @@ export default function TVSyncPlayModal() {
   }, [close]);
 
   return (
-    <Animated.View style={[styles.overlay, { opacity: overlayOpacity }]}>
+    <View style={styles.overlay}>
+      <TVSheetBackdrop opacity={overlayOpacity} />
       <Animated.View style={{ transform: [{ translateY: sheetTranslateY }] }}>
-        <BlurView intensity={80} tint='dark' style={styles.blur}>
+        <View style={[styles.panelSurface, tvSheetBacking()]}>
           <TVFocusGuideView
             autoFocus
             trapFocusUp
@@ -64,26 +67,21 @@ export default function TVSyncPlayModal() {
           >
             <TVSyncPlaySheet seed={seed} onClose={close} />
           </TVFocusGuideView>
-        </BlurView>
+        </View>
       </Animated.View>
-    </Animated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
     justifyContent: "flex-end",
   },
-  blur: {
+  panelSurface: {
     borderTopLeftRadius: scaleSize(24),
     borderTopRightRadius: scaleSize(24),
     overflow: "hidden",
-    // Android has no blur behind this, only a tint, and three rows of cards
-    // over a page of text cannot be read through a tint.
-    backgroundColor:
-      Platform.OS === "android" ? "rgba(18, 18, 18, 0.92)" : undefined,
   },
   content: {
     paddingTop: scaleSize(32),

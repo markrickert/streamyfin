@@ -1,4 +1,3 @@
-import { BlurView } from "expo-blur";
 import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -8,10 +7,13 @@ import {
   ScrollView,
   StyleSheet,
   TVFocusGuideView,
+  View,
   type ViewInstance,
 } from "react-native";
 import { Text } from "@/components/common/Text";
 import { TVOptionCard } from "@/components/tv";
+import { TVSheetBackdrop } from "@/components/tv/TVSheetBackdrop";
+import { tvSheetBacking } from "@/components/tv/tvSheetBacking";
 import { TVSheetTiming } from "@/constants/TVSheet";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import useRouter from "@/hooks/useAppRouter";
@@ -153,14 +155,15 @@ export default function TVOptionModal() {
   const shouldVirtualize = options.length > VIRTUALIZE_ABOVE;
 
   return (
-    <Animated.View style={[styles.overlay, { opacity: overlayOpacity }]}>
+    <View style={styles.overlay}>
+      <TVSheetBackdrop opacity={overlayOpacity} />
       <Animated.View
         style={[
           styles.sheetContainer,
           { transform: [{ translateY: sheetTranslateY }] },
         ]}
       >
-        <BlurView intensity={80} tint='dark' style={styles.blurContainer}>
+        <View style={[styles.panelSurface, tvSheetBacking()]}>
           <TVFocusGuideView
             autoFocus
             trapFocusUp
@@ -239,22 +242,21 @@ export default function TVOptionModal() {
                 </ScrollView>
               ))}
           </TVFocusGuideView>
-        </BlurView>
+        </View>
       </Animated.View>
-    </Animated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
     justifyContent: "flex-end",
   },
   sheetContainer: {
     width: "100%",
   },
-  blurContainer: {
+  panelSurface: {
     borderTopLeftRadius: scaleSize(24),
     borderTopRightRadius: scaleSize(24),
     overflow: "hidden",

@@ -1,8 +1,7 @@
-import { BlurView } from "expo-blur";
 import type { FC } from "react";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, StyleSheet } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -10,6 +9,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { Text } from "@/components/common/Text";
+import { TVSurfaceStyles } from "@/components/tv/tvSurfaceStyles";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import { useControlsSafeAreaInsets } from "@/hooks/useControlsSafeAreaInsets";
 import type { SegmentType } from "@/hooks/useSegmentSkipper";
@@ -75,13 +75,11 @@ export const SegmentSkippedNotice: FC<Props> = ({ segment }) => {
       ]}
     >
       {Platform.isTV ? (
-        // TV wants a blurred surface and a size that reads from the couch,
-        // not the phone's translucent pill.
-        <BlurView intensity={80} tint='dark' style={[styles.pill, styles.blur]}>
+        <View style={[styles.pill, TVSurfaceStyles.playback, styles.tvPadding]}>
           <Text style={[styles.label, { fontSize: typography.callout }]}>
             {label}
           </Text>
-        </BlurView>
+        </View>
       ) : (
         <Text style={[styles.label, styles.pill, styles.phonePadding]}>
           {label}
@@ -104,7 +102,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: Platform.isTV ? "transparent" : "rgba(0,0,0,0.6)",
   },
-  blur: {
+  tvPadding: {
     paddingHorizontal: 24,
     paddingVertical: 14,
   },

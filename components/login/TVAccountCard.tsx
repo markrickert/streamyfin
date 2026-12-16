@@ -1,8 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useRef, useState } from "react";
+import type React from "react";
 import { useTranslation } from "react-i18next";
-import { Animated, Easing, Pressable, View } from "react-native";
+import { Animated, Pressable, View } from "react-native";
 import { Text } from "@/components/common/Text";
+import { useTVFocusAnimation } from "@/components/tv/hooks/useTVFocusAnimation";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import { scaleSize } from "@/utils/scaleSize";
 import type { SavedServerAccount } from "@/utils/secureCredentials";
@@ -22,36 +23,12 @@ export const TVAccountCard: React.FC<TVAccountCardProps> = ({
 }) => {
   const typography = useScaledTVTypography();
   const { t } = useTranslation();
-  const [isFocused, setIsFocused] = useState(false);
-  const scale = useRef(new Animated.Value(1)).current;
-  const glowOpacity = useRef(new Animated.Value(0)).current;
-
-  const animateFocus = (focused: boolean) => {
-    Animated.parallel([
-      Animated.timing(scale, {
-        toValue: focused ? 1.03 : 1,
-        duration: 150,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
-      }),
-      Animated.timing(glowOpacity, {
-        toValue: focused ? 0.6 : 0,
-        duration: 150,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
-      }),
-    ]).start();
-  };
-
-  const handleFocus = () => {
-    setIsFocused(true);
-    animateFocus(true);
-  };
-
-  const handleBlur = () => {
-    setIsFocused(false);
-    animateFocus(false);
-  };
+  const {
+    focused: isFocused,
+    handleFocus,
+    handleBlur,
+    animatedStyle,
+  } = useTVFocusAnimation({ scaleAmount: 1.03 });
 
   const getSecurityIcon = (): keyof typeof Ionicons.glyphMap => {
     switch (account.securityType) {
@@ -83,18 +60,7 @@ export const TVAccountCard: React.FC<TVAccountCardProps> = ({
       onBlur={handleBlur}
       hasTVPreferredFocus={hasTVPreferredFocus}
     >
-      <Animated.View
-        style={[
-          {
-            transform: [{ scale }],
-            shadowColor: "#fff",
-            shadowOffset: { width: 0, height: 0 },
-            shadowRadius: 16,
-            elevation: 8,
-          },
-          { shadowOpacity: glowOpacity },
-        ]}
-      >
+      <Animated.View style={animatedStyle}>
         <View
           style={{
             backgroundColor: isFocused ? "#2a2a2a" : "#262626",

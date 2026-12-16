@@ -1,4 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
+import { TV_PANEL_BACKING, TVSurfaceColors } from "@/constants/Colors";
+import { stubReactNative } from "@/test-utils/reactNative";
+import { trackBlurViews } from "@/test-utils/stubModules";
 import { pressTVBack } from "@/test-utils/tvBackPress";
 import type {
   TVLibrarySheetGroup,
@@ -43,6 +47,24 @@ const renderSheet = async (
 describe.each(["bottom", "right"] as const)(
   "TVLibrarySheet at the %s",
   (placement) => {
+    test("draws one backed panel without a moving blur", async () => {
+      const right = placement === "right";
+      stubReactNative({ OS: right ? "android" : "ios", isTV: true });
+      const blur = trackBlurViews();
+      await renderSheet(
+        { title: "Filters", groups: [group({ key: "Genres" })] },
+        placement,
+      );
+      expect(blur).not.toHaveBeenCalled();
+      const backing = right ? TV_PANEL_BACKING : TVSurfaceColors.sheet;
+      expect(
+        screen.container.queryAll(
+          (node) =>
+            StyleSheet.flatten(node.props.style)?.backgroundColor === backing,
+        ),
+      ).toHaveLength(1);
+    });
+
     test("lists its groups with what each is set to", async () => {
       await renderSheet(
         {
@@ -102,6 +124,8 @@ describe.each(["bottom", "right"] as const)(
         placement,
       );
 
+      // The compact card has room for the letter alone, even when selected.
+      expect(screen.getByText("One").parent).toHaveStyle({ paddingLeft: 0 });
       await fireEvent.press(screen.getByText("One"));
 
       expect(letters.onSelect).toHaveBeenCalledWith("one");

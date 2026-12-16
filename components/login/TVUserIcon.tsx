@@ -97,8 +97,8 @@ export const TVUserIcon = React.forwardRef<ViewInstance, TVUserIconProps>(
                   ? "rgba(255,255,255,0.2)"
                   : "rgba(255,255,255,0.1)",
                 marginBottom: scaleSize(14),
-                borderWidth: focused ? scaleSize(3) : 0,
-                borderColor: "#fff",
+                borderWidth: scaleSize(3),
+                borderColor: focused ? "#fff" : "transparent",
                 justifyContent: "center",
                 alignItems: "center",
               }}
@@ -106,7 +106,7 @@ export const TVUserIcon = React.forwardRef<ViewInstance, TVUserIconProps>(
               {imageUrl ? (
                 <Image
                   source={{ uri: imageUrl }}
-                  style={{ width: scaleSize(140), height: scaleSize(140) }}
+                  style={{ width: "100%", height: "100%" }}
                   contentFit='cover'
                   onError={() => setImageError(true)}
                 />

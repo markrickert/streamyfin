@@ -21,6 +21,15 @@ export const Colors = {
  */
 export const TV_PANEL_BACKING = "rgba(18, 18, 20, 0.96)";
 
+export const TVSurfaceColors = {
+  glass: "rgba(255, 255, 255, 0.14)",
+  edge: "rgba(255, 255, 255, 0.18)",
+  scrim: "rgba(0, 0, 0, 0.55)",
+  playback: "rgba(18, 18, 22, 0.88)",
+  sheet: "rgba(18, 18, 22, 0.92)",
+  guide: "#151518",
+} as const;
+
 /** The placeholders a TV row or page draws in the shape of its content while it loads. */
 export const TV_SKELETON = "#262626";
 

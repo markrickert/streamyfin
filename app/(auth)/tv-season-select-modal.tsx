@@ -1,5 +1,4 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { BlurView } from "expo-blur";
 import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -15,8 +14,11 @@ import {
 import { Text } from "@/components/common/Text";
 import { TVButton } from "@/components/tv";
 import { useTVFocusAnimation } from "@/components/tv/hooks/useTVFocusAnimation";
+import { TVSheetBackdrop } from "@/components/tv/TVSheetBackdrop";
+import { tvSheetBacking } from "@/components/tv/tvSheetBacking";
 import { SeerrStatusColors } from "@/constants/Colors";
 import { SEERR_BLOCKED_OPACITY } from "@/constants/Seerr";
+import { TVSheetTiming } from "@/constants/TVSheet";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import useRouter from "@/hooks/useAppRouter";
 import { useSeerr } from "@/hooks/useSeerr";
@@ -78,10 +80,12 @@ const TVSeasonToggleCard: React.FC<{
               : selected
                 ? "rgba(255,255,255,0.2)"
                 : "rgba(255,255,255,0.08)",
-            borderWidth: focused ? 0 : 1,
-            borderColor: selected
-              ? "rgba(255,255,255,0.4)"
-              : "rgba(255,255,255,0.1)",
+            borderWidth: 1,
+            borderColor: focused
+              ? "#FFFFFF"
+              : selected
+                ? "rgba(255,255,255,0.4)"
+                : "rgba(255,255,255,0.1)",
             opacity: blocked ? SEERR_BLOCKED_OPACITY : 1,
           },
         ]}
@@ -185,13 +189,13 @@ export default function TVSeasonSelectModalPage() {
     Animated.parallel([
       Animated.timing(overlayOpacity, {
         toValue: 1,
-        duration: 250,
+        duration: TVSheetTiming.fadeInMs,
         easing: Easing.out(Easing.quad),
         useNativeDriver: true,
       }),
       Animated.timing(sheetTranslateY, {
         toValue: 0,
-        duration: 300,
+        duration: TVSheetTiming.slideInMs,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
@@ -273,14 +277,15 @@ export default function TVSeasonSelectModalPage() {
   });
 
   return (
-    <Animated.View style={[styles.overlay, { opacity: overlayOpacity }]}>
+    <View style={styles.overlay}>
+      <TVSheetBackdrop opacity={overlayOpacity} />
       <Animated.View
         style={[
           styles.sheetContainer,
           { transform: [{ translateY: sheetTranslateY }] },
         ]}
       >
-        <BlurView intensity={80} tint='dark' style={styles.blurContainer}>
+        <View style={[styles.panelSurface, tvSheetBacking()]}>
           <TVFocusGuideView
             autoFocus
             trapFocusUp
@@ -391,22 +396,21 @@ export default function TVSeasonSelectModalPage() {
               </TVButton>
             </View>
           </TVFocusGuideView>
-        </BlurView>
+        </View>
       </Animated.View>
-    </Animated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
     justifyContent: "flex-end",
   },
   sheetContainer: {
     width: "100%",
   },
-  blurContainer: {
+  panelSurface: {
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     overflow: "hidden",

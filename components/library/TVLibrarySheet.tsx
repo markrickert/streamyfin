@@ -1,4 +1,3 @@
-import { BlurView } from "expo-blur";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -12,7 +11,9 @@ import {
 } from "react-native";
 import { Text } from "@/components/common/Text";
 import { TVOptionCard } from "@/components/tv/TVOptionCard";
-import { TV_PANEL_BACKING } from "@/constants/Colors";
+import { TVSheetBackdrop } from "@/components/tv/TVSheetBackdrop";
+import { tvSheetBacking } from "@/components/tv/tvSheetBacking";
+import { TVSheetTiming } from "@/constants/TVSheet";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import { useTVBackPress } from "@/hooks/useTVBackPress";
 import type {
@@ -86,13 +87,13 @@ export const TVLibrarySheet: React.FC<Props> = ({
     Animated.parallel([
       Animated.timing(overlayOpacity, {
         toValue: 1,
-        duration: 250,
+        duration: TVSheetTiming.fadeInMs,
         easing: Easing.out(Easing.quad),
         useNativeDriver: true,
       }),
       Animated.timing(slide, {
         toValue: 0,
-        duration: 300,
+        duration: TVSheetTiming.slideInMs,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
@@ -182,6 +183,7 @@ export const TVLibrarySheet: React.FC<Props> = ({
       label={card.label}
       sublabel={card.sublabel}
       selected={card.selected}
+      compact={isCompact}
       hasTVPreferredFocus={index === level.focusIndex}
       onPress={card.onPress}
       width={cardSize.width}
@@ -192,13 +194,13 @@ export const TVLibrarySheet: React.FC<Props> = ({
   const step = (isRight ? size.height : size.width) + CARD_GAP;
 
   return (
-    <Animated.View
+    <View
       style={[
         styles.overlay,
         isRight ? styles.overlayRight : styles.overlayBottom,
-        { opacity: overlayOpacity },
       ]}
     >
+      <TVSheetBackdrop opacity={overlayOpacity} />
       <Animated.View
         style={[
           isRight ? styles.panel : styles.sheet,
@@ -209,10 +211,11 @@ export const TVLibrarySheet: React.FC<Props> = ({
           },
         ]}
       >
-        <BlurView
-          intensity={80}
-          tint='dark'
-          style={isRight ? styles.blurRight : styles.blurBottom}
+        <View
+          style={[
+            isRight ? styles.surfaceRight : styles.surfaceBottom,
+            tvSheetBacking(),
+          ]}
         >
           <TVFocusGuideView
             autoFocus
@@ -258,24 +261,24 @@ export const TVLibrarySheet: React.FC<Props> = ({
               />
             )}
           </TVFocusGuideView>
-        </BlurView>
+        </View>
       </Animated.View>
-    </Animated.View>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: "rgba(0, 0, 0, 0.5)" },
+  overlay: { flex: 1 },
   overlayBottom: { justifyContent: "flex-end" },
   overlayRight: { flexDirection: "row", justifyContent: "flex-end" },
   sheet: { width: "100%" },
   panel: { width: PANEL_WIDTH, height: "100%" },
-  blurBottom: {
+  surfaceBottom: {
     borderTopLeftRadius: scaleSize(24),
     borderTopRightRadius: scaleSize(24),
     overflow: "hidden",
   },
-  blurRight: {
+  surfaceRight: {
     flex: 1,
     borderTopLeftRadius: scaleSize(24),
     borderBottomLeftRadius: scaleSize(24),
@@ -288,9 +291,6 @@ const styles = StyleSheet.create({
   },
   contentRight: {
     flex: 1,
-    // Android TV does not blur what is behind a BlurView, it only tints it:
-    // without a backing of its own the posters show through the rows.
-    backgroundColor: TV_PANEL_BACKING,
     paddingTop: scaleSize(60),
     paddingBottom: scaleSize(40),
     overflow: "visible",

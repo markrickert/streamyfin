@@ -1,4 +1,3 @@
-import { BlurView } from "expo-blur";
 import React, {
   useCallback,
   useEffect,
@@ -20,7 +19,9 @@ import {
 } from "react-native";
 import { Text } from "@/components/common/Text";
 import { TVPinPad } from "@/components/inputs/TVPinPad";
+import { TVSheetBackdrop } from "@/components/tv/TVSheetBackdrop";
 import { tvSheetBacking } from "@/components/tv/tvSheetBacking";
+import { TVSheetTiming } from "@/constants/TVSheet";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import { scaleSize } from "@/utils/scaleSize";
 import { verifyAccountPIN } from "@/utils/secureCredentials";
@@ -158,13 +159,13 @@ export const TVPINEntryModal: React.FC<TVPINEntryModalProps> = ({
       Animated.parallel([
         Animated.timing(overlayOpacity, {
           toValue: 1,
-          duration: 250,
+          duration: TVSheetTiming.fadeInMs,
           easing: Easing.out(Easing.quad),
           useNativeDriver: true,
         }),
         Animated.timing(contentScale, {
           toValue: 1,
-          duration: 300,
+          duration: TVSheetTiming.slideInMs,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
@@ -269,14 +270,15 @@ export const TVPINEntryModal: React.FC<TVPINEntryModalProps> = ({
   if (!visible) return null;
 
   return (
-    <Animated.View style={[styles.overlay, { opacity: overlayOpacity }]}>
+    <View style={styles.overlay}>
+      <TVSheetBackdrop opacity={overlayOpacity} color='rgba(0, 0, 0, 0.8)' />
       <Animated.View
         style={[
           styles.contentContainer,
           { transform: [{ scale: contentScale }] },
         ]}
       >
-        <BlurView intensity={60} tint='dark' style={styles.blurContainer}>
+        <View style={styles.panelSurface}>
           <TVFocusGuideView
             autoFocus
             trapFocusUp
@@ -335,9 +337,9 @@ export const TVPINEntryModal: React.FC<TVPINEntryModalProps> = ({
               </View>
             )}
           </TVFocusGuideView>
-        </BlurView>
+        </View>
       </Animated.View>
-    </Animated.View>
+    </View>
   );
 };
 
@@ -348,7 +350,6 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: "rgba(0, 0, 0, 0.8)",
     justifyContent: "center",
     alignItems: "center",
     zIndex: 1000,
@@ -357,7 +358,7 @@ const styles = StyleSheet.create({
     width: "100%",
     maxWidth: 400,
   },
-  blurContainer: {
+  panelSurface: {
     borderRadius: scaleSize(24),
     overflow: "hidden",
   },

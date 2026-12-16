@@ -1,5 +1,5 @@
 // GenreTags.tsx
-import { BlurView } from "expo-blur";
+
 import type React from "react";
 import {
   Platform,
@@ -9,6 +9,7 @@ import {
   View,
   type ViewProps,
 } from "react-native";
+import { TVSurfaceStyles } from "@/components/tv/tvSurfaceStyles";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import { GlassSurface } from "./common/GlassSurface";
 import { Text } from "./common/Text";
@@ -45,29 +46,22 @@ export const Tag: React.FC<
     );
   }
 
-  // TV-specific styling with blur background
   if (Platform.isTV) {
     return (
-      <BlurView
-        intensity={10}
-        tint='light'
-        style={{
-          borderRadius: 8,
-          overflow: "hidden",
-        }}
-      >
-        <View
-          style={{
+      <View
+        style={[
+          TVSurfaceStyles.glass,
+          {
+            borderRadius: 8,
             paddingHorizontal: 16,
             paddingVertical: 10,
-            backgroundColor: "rgba(0,0,0,0.3)",
-          }}
-        >
-          <Text style={{ fontSize: typography.callout, color: "#E5E7EB" }}>
-            {text}
-          </Text>
-        </View>
-      </BlurView>
+          },
+        ]}
+      >
+        <Text style={{ fontSize: typography.callout, color: "#E5E7EB" }}>
+          {text}
+        </Text>
+      </View>
     );
   }
 

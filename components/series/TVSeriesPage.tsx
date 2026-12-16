@@ -601,10 +601,6 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
                 aspectRatio: 2 / 3,
                 borderRadius: scaleSize(16),
                 overflow: "hidden",
-                shadowColor: "#000",
-                shadowOffset: { width: 0, height: 10 },
-                shadowOpacity: 0.5,
-                shadowRadius: 20,
               }}
             >
               <ItemImage

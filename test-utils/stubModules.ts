@@ -67,5 +67,12 @@ export const blurModule = () => ({
   BlurView: ({ children }: { children: unknown }) => children,
 });
 
+/** Record native blur requests even though the unit double draws only its children. */
+export const trackBlurViews = () =>
+  jest.spyOn(
+    jest.requireMock<ReturnType<typeof blurModule>>("expo-blur"),
+    "BlurView",
+  );
+
 /** `react-native-qrcode-svg` drawing nothing: the code is native SVG. */
 export const qrCodeModule = { __esModule: true, default: () => null };

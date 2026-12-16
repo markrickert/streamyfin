@@ -1,8 +1,16 @@
-# Performance Tests
+# Performance
 
 A performance claim needs numbers, measured before and after the change. [Reassure](https://oss.callstack.com/reassure/) measures them in Jest: how many React commits an interaction causes, and how long rendering takes.
 
 It only sees React work, not native code, so image decoding, the frame rate and memory are outside what it measures. But it gives us a good idea if a change is going to affect rendering performance, for good or bad, so we can take action if necessary.
+
+## Stable visual-state tree
+
+High-frequency visual states should reconcile as prop updates, not tree replacement. Treat conditional rendering as a semantic state boundary, not a styling mechanism.
+
+For the same logical control, a hot visual-state transition must preserve element identity, ordering, keys, layout geometry, and native-view type. Mutate inexpensive non-layout props on one mounted hierarchy: colors, opacity, or transform. Do not branch between alternate JSX trees, swap container types such as `View` and `BlurView`, or change `borderWidth`, padding, or dimensions (keep a constant `borderWidth` with a transparent color, or use an absolute overlay). Reserve space for state-only affordances and hide them visually instead of unmounting them, disabling hit-testing and screen-reader exposure when hidden. In virtualized lists, avoid keeping GPU-heavy layers like `BlurView` mounted at `opacity: 0` on every item.
+
+Conditional rendering remains appropriate for semantic states — loading versus loaded, empty versus populated, authenticated versus anonymous. It is not how focus, hover, pressed, or similar rapid visual feedback should be styled.
 
 ## Running it
 

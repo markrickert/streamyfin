@@ -1,6 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
-import { BlurView } from "expo-blur";
 import React, {
   useCallback,
   useEffect,
@@ -20,6 +19,9 @@ import {
 import { Text } from "@/components/common/Text";
 import { TVButton, TVOptionSelector } from "@/components/tv";
 import type { TVOptionItem } from "@/components/tv/TVOptionSelector";
+import { TVSheetBackdrop } from "@/components/tv/TVSheetBackdrop";
+import { tvSheetBacking } from "@/components/tv/tvSheetBacking";
+import { TVSheetTiming } from "@/constants/TVSheet";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import { useSeerr } from "@/hooks/useSeerr";
 import { requestTagIds } from "@/utils/seerr/requests";
@@ -78,13 +80,13 @@ export const TVRequestModal: React.FC<TVRequestModalProps> = ({
       Animated.parallel([
         Animated.timing(overlayOpacity, {
           toValue: 1,
-          duration: 250,
+          duration: TVSheetTiming.fadeInMs,
           easing: Easing.out(Easing.quad),
           useNativeDriver: true,
         }),
         Animated.timing(sheetTranslateY, {
           toValue: 0,
-          duration: 300,
+          duration: TVSheetTiming.slideInMs,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
@@ -343,33 +345,33 @@ export const TVRequestModal: React.FC<TVRequestModalProps> = ({
 
   return (
     <>
-      <Animated.View
+      <View
         style={{
           position: "absolute",
           top: 0,
           left: 0,
           right: 0,
           bottom: 0,
-          backgroundColor: "rgba(0, 0, 0, 0.6)",
           justifyContent: "flex-end",
           zIndex: 1000,
-          opacity: overlayOpacity,
         }}
       >
+        <TVSheetBackdrop opacity={overlayOpacity} color='rgba(0, 0, 0, 0.6)' />
         <Animated.View
           style={{
             width: "100%",
             transform: [{ translateY: sheetTranslateY }],
           }}
         >
-          <BlurView
-            intensity={80}
-            tint='dark'
-            style={{
-              borderTopLeftRadius: 24,
-              borderTopRightRadius: 24,
-              overflow: "hidden",
-            }}
+          <View
+            style={[
+              {
+                borderTopLeftRadius: 24,
+                borderTopRightRadius: 24,
+                overflow: "hidden",
+              },
+              tvSheetBacking(),
+            ]}
           >
             <TVFocusGuideView
               autoFocus
@@ -480,9 +482,9 @@ export const TVRequestModal: React.FC<TVRequestModalProps> = ({
                 </TVButton>
               </View>
             </TVFocusGuideView>
-          </BlurView>
+          </View>
         </Animated.View>
-      </Animated.View>
+      </View>
 
       {/* Sub-selectors */}
       <TVOptionSelector

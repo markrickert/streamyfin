@@ -9,10 +9,13 @@ import {
   screen,
 } from "@testing-library/react-native";
 import { Provider } from "jotai";
-import { Pressable, Text } from "react-native";
+import { Pressable, StyleSheet, Text } from "react-native";
 import TVOptionModal from "@/app/(auth)/tv-option-modal";
+import { TV_PANEL_BACKING } from "@/constants/Colors";
 import { TVSheetTiming } from "@/constants/TVSheet";
 import { useTVOptionModal } from "@/hooks/useTVOptionModal";
+import { stubReactNative } from "@/test-utils/reactNative";
+import { trackBlurViews } from "@/test-utils/stubModules";
 import { store } from "@/utils/store";
 
 /** What reached the router and the caller, in order. */
@@ -93,6 +96,20 @@ describe("TV option sheet", () => {
     mockSelectFires = 1;
   });
   afterEach(() => jest.useRealTimers());
+
+  test("draws a dark panel on Android TV without mounting a tint-only blur", async () => {
+    stubReactNative({ OS: "android", isTV: true });
+    const blur = trackBlurViews();
+    await openSheet(false);
+    expect(blur).not.toHaveBeenCalled();
+    expect(
+      screen.container.queryAll(
+        (node) =>
+          StyleSheet.flatten(node.props.style)?.backgroundColor ===
+          TV_PANEL_BACKING,
+      ),
+    ).toHaveLength(1);
+  });
 
   // A choice that navigates (the player's audio or quality switch while
   // transcoding) fired while the sheet is the active route would be

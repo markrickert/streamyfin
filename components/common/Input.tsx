@@ -1,5 +1,4 @@
 import { Ionicons } from "@expo/vector-icons";
-import { BlurView } from "expo-blur";
 import { useRef, useState } from "react";
 import {
   Animated,
@@ -59,10 +58,11 @@ export function Input(props: InputProps) {
     const containerStyle = {
       height,
       borderRadius: 50,
-      borderWidth: isFocused ? 1.5 : 1,
-      borderColor: isFocused
-        ? "rgba(255, 255, 255, 0.3)"
-        : "rgba(255, 255, 255, 0.1)",
+      borderWidth: 1.5,
+      borderColor: isFocused ? "#fff" : "rgba(255, 255, 255, 0.1)",
+      backgroundColor: isFocused
+        ? "rgba(255, 255, 255, 0.12)"
+        : "rgba(255, 255, 255, 0.08)",
       overflow: "hidden" as const,
       flexDirection: "row" as const,
       alignItems: "center" as const,
@@ -110,28 +110,7 @@ export function Input(props: InputProps) {
             transform: [{ scale }],
           }}
         >
-          {Platform.OS === "ios" ? (
-            <BlurView
-              intensity={isFocused ? 90 : 80}
-              tint='dark'
-              style={containerStyle}
-            >
-              {inputElement}
-            </BlurView>
-          ) : (
-            <View
-              style={[
-                containerStyle,
-                {
-                  backgroundColor: isFocused
-                    ? "rgba(255, 255, 255, 0.12)"
-                    : "rgba(255, 255, 255, 0.08)",
-                },
-              ]}
-            >
-              {inputElement}
-            </View>
-          )}
+          <View style={containerStyle}>{inputElement}</View>
         </Animated.View>
       </Pressable>
     );

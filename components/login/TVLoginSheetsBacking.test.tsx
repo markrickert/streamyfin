@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react-native";
 import { Platform, StyleSheet } from "react-native";
-import { TV_PANEL_BACKING } from "@/constants/Colors";
+import { TV_PANEL_BACKING, TVSurfaceColors } from "@/constants/Colors";
+import { trackBlurViews } from "@/test-utils/stubModules";
 import { TVPasswordEntryModal } from "./TVPasswordEntryModal";
 import { TVPINEntryModal } from "./TVPINEntryModal";
 
@@ -57,15 +58,19 @@ const panelBackground = (panelId: string) =>
 describe.each(SHEETS)("the %s sheet", (_name, panelId, sheet) => {
   test("on Android TV draws a backing of its own over the page behind it", async () => {
     jest.replaceProperty(Platform, "OS", "android");
+    const blur = trackBlurViews();
     await render(sheet());
 
+    expect(blur).not.toHaveBeenCalled();
     expect(panelBackground(panelId)).toBe(TV_PANEL_BACKING);
   });
 
-  test("on Apple TV keeps its frosted glass", async () => {
+  test("on Apple TV uses a translucent backing without live blur", async () => {
     jest.replaceProperty(Platform, "OS", "ios");
+    const blur = trackBlurViews();
     await render(sheet());
 
-    expect(panelBackground(panelId)).toBeUndefined();
+    expect(blur).not.toHaveBeenCalled();
+    expect(panelBackground(panelId)).toBe(TVSurfaceColors.sheet);
   });
 });

@@ -71,8 +71,12 @@ const TVNavBarTabItem: React.FC<{
           {
             backgroundColor: bg,
             borderRadius: scaleSize(24),
-            borderWidth: isActive && !focused ? 1 : 0,
-            borderColor: "rgba(255, 255, 255, 0.3)",
+            borderWidth: 1,
+            borderColor: focused
+              ? "#fff"
+              : isActive
+                ? "rgba(255, 255, 255, 0.3)"
+                : "transparent",
             paddingHorizontal: scaleSize(28),
             paddingVertical: scaleSize(14),
           },
@@ -82,7 +86,7 @@ const TVNavBarTabItem: React.FC<{
           style={{
             fontSize: typography.heading,
             color: textColor,
-            fontWeight: isActive || focused ? "600" : "400",
+            fontWeight: isActive ? "600" : "400",
           }}
         >
           {label}

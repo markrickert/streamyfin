@@ -47,8 +47,16 @@ and friends) which carry the focus handling.
 
 ## Design
 
-- No purple accent on TV. Focused states are white, backgrounds and overlays use
-  `expo-blur` (`BlurView`).
+- No purple accent on TV. Use white for focus.
+- TV focus is a high-frequency visual state. Follow the stable visual-state tree
+  rule in [performance.md](performance.md). Reserve the border width in every
+  state and change its color on focus so neighboring controls stay in place.
+- Use `TVSurfaceStyles.glass` for detail pills and overviews and
+  `TVSurfaceStyles.playback` over video. A live `BlurView` samples the moving
+  backdrop on tvOS and only tints it with the default Android configuration.
+  Keep blur out of scrolling content, animated views, and video overlays.
+- Give a sheet its own `tvSheetBacking()`. Fade `TVSheetBackdrop` behind the
+  moving panel so its opacity never applies to the panel's contents.
 - Buttons sitting next to each other must have the same size. Uneven neighbours read as
   a rendering bug on a 10 foot screen.
 

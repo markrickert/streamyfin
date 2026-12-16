@@ -53,8 +53,8 @@ const TVSeerrPersonPoster: React.FC<TVSeerrPersonPosterProps> = ({
             borderRadius: 70,
             overflow: "hidden",
             backgroundColor: "rgba(255,255,255,0.1)",
-            borderWidth: focused ? 3 : 0,
-            borderColor: "#fff",
+            borderWidth: 3,
+            borderColor: focused ? "#fff" : "transparent",
           }}
         >
           {posterUrl ? (
