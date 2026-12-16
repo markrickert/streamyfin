@@ -60,6 +60,19 @@ and friends) which carry the focus handling.
 - Buttons sitting next to each other must have the same size. Uneven neighbours read as
   a rendering bug on a 10 foot screen.
 
+## Focus shadows
+
+On tvOS, the view casting a shadow must have an opaque background while
+the shadow is active. React Native uses that view's bounds and corner radii
+to calculate a shadow path. An opaque child still leaves a transparent
+parent with a pixel-based shadow.
+
+Match the shadow owner to the artwork. Clip the image inside it and keep
+labels outside it. See `TVPosterCard` and `TVFocusCircle`. Set the focus
+shadow's opacity to zero at rest. Keep translucent controls and playback
+tracks shadow-free. Use a brighter fill, a fixed-width focus ring or scale
+so focus remains clear on Android TV too.
+
 ## Typography
 
 Size TV text from `@/constants/TVTypography`. It is not a component: call the
