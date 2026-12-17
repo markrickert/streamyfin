@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { measureRenders } from "reassure";
 import { makeItems } from "@/test-utils/baseItems";
+import { setExpoRouterFocused } from "@/test-utils/expoRouter";
 import { reachListEnd } from "@/test-utils/lists";
 import { resetPerfRunState } from "@/test-utils/perfRun";
 import { JotaiQueryWrapper } from "@/test-utils/queryWrapper";
@@ -77,5 +78,47 @@ describe("TV Poster Row Performance", () => {
         });
       },
     });
+  });
+
+  test("leaving Recently Added during a library scan and returning to the latest titles", async () => {
+    const visits = 2;
+    const minutesAway = 3;
+    let newest: number;
+    const latest = async () => allItems.slice(newest, newest + 10);
+
+    // One title arrives each minute, whether the row polls or not. The
+    // extra millisecond lets React Query deliver the poll's notification.
+    const nextMinute = async () => {
+      newest--;
+      await act(() => jest.advanceTimersByTimeAsync(60_001));
+    };
+
+    await measureRenders(
+      <InfiniteScrollingCollectionList
+        title='Recently Added'
+        queryKey={["home", "recentlyAddedInmovies"]}
+        queryFn={latest}
+      />,
+      {
+        wrapper: JotaiQueryWrapper,
+        beforeEach: () => {
+          resetPerfRunState();
+          setExpoRouterFocused(true);
+          newest = visits * (minutesAway + 1);
+        },
+        scenario: async () => {
+          await screen.findByText(`Movie ${newest}`);
+          for (let visit = 0; visit < visits; visit++) {
+            await act(async () => setExpoRouterFocused(false));
+            for (let minute = 0; minute < minutesAway; minute++) {
+              await nextMinute();
+            }
+            await act(async () => setExpoRouterFocused(true));
+            await nextMinute();
+            expect(screen.getByText(`Movie ${newest}`)).toBeOnTheScreen();
+          }
+        },
+      },
+    );
   });
 });
