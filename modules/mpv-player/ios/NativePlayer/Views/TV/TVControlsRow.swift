@@ -31,6 +31,10 @@ struct TVControlsRow: View {
 	@Binding var lastFocused: TVControl?
 	@ObservedObject var focusCoordinator: TVFocusCoordinator
 	@FocusState private var focusedControl: TVControl?
+	@State private var tintedControl: TVControl?
+	private static let iconTintDelay: Duration = .milliseconds(80)
+	// Keep the glyph legible on both the resting and focused glass fills.
+	private static let restingIconTint = Color(white: 0.46)
 	/// While non-nil, every control except this one is out of the focus
 	/// graph. Held for the frame in which the chrome host joins the graph,
 	/// so the engine's geometric repair has exactly one candidate - the
@@ -90,7 +94,7 @@ struct TVControlsRow: View {
 	var body: some View {
 		HStack(spacing: 22) {
 			if viewModel.isSyncPlayActive || viewModel.metadata?.isEpisode == true {
-				iconButton("backward.end.fill") {
+				iconButton("backward.end.fill", control: .previousEpisode) {
 					if canStepPrevious { viewModel.playPreviousEpisode() }
 				}
 					.opacity(canStepPrevious ? 1 : 0.4)
@@ -98,36 +102,36 @@ struct TVControlsRow: View {
 					.tvFocusGated(focusGate, TVControl.previousEpisode)
 			}
 			if isAvailable(.skipBack) {
-				seekIconButton("gobackward", viewModel.seekBackwardSec) {
+				seekIconButton("gobackward", viewModel.seekBackwardSec, control: .skipBack) {
 					viewModel.seekBackward()
 				}
 				.focused($focusedControl, equals: .skipBack)
 				.tvFocusGated(focusGate, TVControl.skipBack)
 			}
 			if !viewModel.chapters.isEmpty {
-				iconButton("backward.fill") { viewModel.goToPreviousChapter() }
+				iconButton("backward.fill", control: .previousChapter) { viewModel.goToPreviousChapter() }
 					.focused($focusedControl, equals: .previousChapter)
 					.tvFocusGated(focusGate, TVControl.previousChapter)
 			}
-			iconButton(viewModel.isPlaying ? "pause.fill" : "play.fill") {
+			iconButton(viewModel.isPlaying ? "pause.fill" : "play.fill", control: .playPause) {
 				viewModel.togglePlayPause()
 			}
 			.focused($focusedControl, equals: .playPause)
 			.tvFocusGated(focusGate, TVControl.playPause)
 			if !viewModel.chapters.isEmpty {
-				iconButton("forward.fill") { viewModel.goToNextChapter() }
+				iconButton("forward.fill", control: .nextChapter) { viewModel.goToNextChapter() }
 					.focused($focusedControl, equals: .nextChapter)
 					.tvFocusGated(focusGate, TVControl.nextChapter)
 			}
 			if isAvailable(.skipForward) {
-				seekIconButton("goforward", viewModel.seekForwardSec) {
+				seekIconButton("goforward", viewModel.seekForwardSec, control: .skipForward) {
 					viewModel.seekForward()
 				}
 				.focused($focusedControl, equals: .skipForward)
 				.tvFocusGated(focusGate, TVControl.skipForward)
 			}
 			if viewModel.isSyncPlayActive || viewModel.metadata?.isEpisode == true {
-				iconButton("forward.end.fill") {
+				iconButton("forward.end.fill", control: .nextEpisode) {
 					if canStepNext { viewModel.playNextEpisode() }
 				}
 					.opacity(canStepNext ? 1 : 0.4)
@@ -140,7 +144,7 @@ struct TVControlsRow: View {
 			// volume belongs to the display or the receiver over CEC, so the
 			// app never sees it — this mutes mpv itself, which is also what
 			// drives the automatic subtitles.
-			iconButton(viewModel.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill") {
+			iconButton(viewModel.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill", control: .mute) {
 				viewModel.toggleMute()
 			}
 			.focused($focusedControl, equals: .mute)
@@ -167,14 +171,14 @@ struct TVControlsRow: View {
 			Spacer(minLength: 12)
 
 			if viewModel.isSyncPlayActive {
-				iconButton("person.2.fill") { viewModel.openSyncPlayQueue() }
+				iconButton("person.2.fill", control: .syncPlay) { viewModel.openSyncPlayQueue() }
 					.accessibilityLabel(viewModel.syncStr("queue", "Queue"))
 					.accessibilityIdentifier("syncplay-open-queue")
 					.focused($focusedControl, equals: .syncPlay)
 					.tvFocusGated(focusGate, TVControl.syncPlay)
 			}
 			if !viewModel.isSyncPlayActive && !viewModel.episodeList.isEmpty {
-				iconButton("rectangle.stack.badge.play") {
+				iconButton("rectangle.stack.badge.play", control: .episodes) {
 					viewModel.showEpisodeList = true
 				}
 				.focused($focusedControl, equals: .episodes)
@@ -225,6 +229,7 @@ struct TVControlsRow: View {
 		.defaultFocus($focusedControl, defaultFocusTarget, priority: .userInitiated)
 		.focusSection()
 		.onChange(of: focusedControl) { newValue in
+			tintedControl = nil
 			if let newValue {
 				TVFocusLog.log.info(
 					"row focus -> \(String(describing: newValue), privacy: .public)")
@@ -237,6 +242,16 @@ struct TVControlsRow: View {
 				// up while the user is moving between buttons.
 				viewModel.scheduleAutoHide()
 			}
+		}
+		.task(id: focusedControl) { [control = focusedControl] in
+			guard let control else { return }
+			do {
+				try await Task.sleep(for: Self.iconTintDelay)
+			} catch {
+				return
+			}
+			guard !Task.isCancelled, focusedControl == control else { return }
+			tintedControl = control
 		}
 		// Backstop for `.defaultFocus` above, which Apple documents as
 		// evaluated "when the window first appears" - this row remounts per
@@ -259,7 +274,7 @@ struct TVControlsRow: View {
 				}
 			}
 		} label: {
-			icon("speedometer")
+			icon("speedometer", control: .quality)
 		}
 		.menuOrder(.fixed)
 		.buttonStyle(.glass)
@@ -308,7 +323,7 @@ struct TVControlsRow: View {
 				viewModel.toggleMonoAudio()
 			}
 		} label: {
-			icon("speaker.wave.2.fill")
+			icon("speaker.wave.2.fill", control: .audio)
 		}
 		.menuOrder(.fixed)
 		.buttonStyle(.glass)
@@ -359,7 +374,7 @@ struct TVControlsRow: View {
 				}
 			}
 		} label: {
-			icon("captions.bubble.fill")
+			icon("captions.bubble.fill", control: .subtitles)
 		}
 		.menuOrder(.fixed)
 		.buttonStyle(.glass)
@@ -379,7 +394,7 @@ struct TVControlsRow: View {
 				}
 			}
 		} label: {
-			icon("timer")
+			icon("timer", control: .speed)
 		}
 		.menuOrder(.fixed)
 		.buttonStyle(.glass)
@@ -405,7 +420,7 @@ struct TVControlsRow: View {
 				}
 			}
 		} label: {
-			icon("bookmark")
+			icon("bookmark", control: .chapters)
 		}
 		.menuOrder(.fixed)
 		.buttonStyle(.glass)
@@ -429,7 +444,7 @@ struct TVControlsRow: View {
 				viewModel.showTechnicalInfo.toggle()
 			}
 		} label: {
-			icon("ellipsis")
+			icon("ellipsis", control: .more)
 		}
 		.menuOrder(.fixed)
 		.buttonStyle(.glass)
@@ -466,27 +481,37 @@ struct TVControlsRow: View {
 
 	// MARK: - Transport icon buttons
 
-	private func iconButton(_ systemName: String, action: @escaping () -> Void) -> some View {
+	private func iconButton(
+		_ systemName: String, control: TVControl, action: @escaping () -> Void
+	) -> some View {
 		Button(action: action) {
-			icon(systemName)
+			icon(systemName, control: control)
 		}
 		.buttonStyle(.glass)
 		.buttonBorderShape(.circle)
 	}
 
-	private func icon(_ systemName: String) -> some View {
+	private func icon(_ systemName: String, control: TVControl) -> some View {
 		Image(systemName: systemName)
 			.font(.system(size: 22, weight: .semibold))
+			.foregroundStyle(iconTint(for: control))
 			.frame(width: 34, height: 34)
 	}
 
-	private func seekIconButton(_ prefix: String, _ seconds: Double, action: @escaping () -> Void) -> some View {
+	private func seekIconButton(
+		_ prefix: String, _ seconds: Double, control: TVControl, action: @escaping () -> Void
+	) -> some View {
 		Button(action: action) {
 			SeekGlyph(prefix: prefix, seconds: seconds, size: 22)
+				.foregroundStyle(iconTint(for: control))
 				.frame(width: 34, height: 34)
 		}
 		.buttonStyle(.glass)
 		.buttonBorderShape(.circle)
+	}
+
+	private func iconTint(for control: TVControl) -> Color {
+		focusedControl == control && tintedControl == control ? .black : Self.restingIconTint
 	}
 }
 #endif
