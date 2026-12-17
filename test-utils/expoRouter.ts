@@ -1,4 +1,4 @@
-import { createContext, useEffect } from "react";
+import { createContext, useEffect, useSyncExternalStore } from "react";
 
 /**
  * What the screens under test navigate with. `useAppRouter` wraps this one, so
@@ -24,6 +24,28 @@ const navigation = {
   reset: () => {},
 };
 
+let screenFocused = true;
+const focusListeners = new Set<() => void>();
+
+/** Moves the route the double represents out of focus and back. */
+export const setExpoRouterFocused = (focused: boolean) => {
+  if (screenFocused === focused) return;
+  screenFocused = focused;
+  for (const listener of [...focusListeners]) listener();
+};
+
+const useIsFocused = () =>
+  useSyncExternalStore(
+    (listener) => {
+      focusListeners.add(listener);
+      return () => {
+        focusListeners.delete(listener);
+      };
+    },
+    () => screenFocused,
+    () => screenFocused,
+  );
+
 /**
  * An `expo-router` module double for perf scenarios: a screen rendered on its
  * own, with no navigator above it. A spec that needs route params spreads it
@@ -35,6 +57,7 @@ export const expoRouterModule = {
   useNavigation: () => navigation,
   useLocalSearchParams: () => ({}),
   useGlobalSearchParams: () => ({}),
+  useIsFocused,
   useFocusEffect: (callback: () => undefined | (() => void)) => {
     useEffect(() => callback?.(), [callback]);
   },

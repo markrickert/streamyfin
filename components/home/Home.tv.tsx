@@ -34,6 +34,7 @@ import { getTVContentTop } from "@/constants/TVSizes";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import { UPCOMING_HOME_PAGE_SIZE } from "@/constants/Upcoming";
 import useRouter from "@/hooks/useAppRouter";
+import { useFocusedRefetchInterval } from "@/hooks/useFocusedRefetchInterval";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { useRefreshLibraryOnFocus } from "@/hooks/useRefreshLibraryOnFocus";
 import { useRemapHiddenLibraries } from "@/hooks/useRemapHiddenLibraries";
@@ -181,6 +182,7 @@ export const Home = () => {
   // Fallback refresh for newly added content when returning to the home screen
   // (primary path is the LibraryChanged WebSocket event).
   useRefreshLibraryOnFocus();
+  const refetchInterval = useFocusedRefetchInterval(60 * 1000);
 
   const {
     data,
@@ -201,7 +203,7 @@ export const Home = () => {
     },
     enabled: !!api && !!user?.Id,
     staleTime: 60 * 1000,
-    refetchInterval: 60 * 1000,
+    refetchInterval,
   });
   useRemapHiddenLibraries(data, user?.Id);
 
@@ -271,7 +273,7 @@ export const Home = () => {
     select: normalizeHeroData,
     enabled: !!api && !!user?.Id,
     staleTime: 60 * 1000,
-    refetchInterval: 60 * 1000,
+    refetchInterval,
   });
   const heroItems = heroData?.items;
 

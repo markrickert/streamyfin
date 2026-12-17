@@ -23,6 +23,7 @@ import { useScaledTVPosterSizes } from "@/constants/TVPosterSizes";
 import { useScaledTVSizes } from "@/constants/TVSizes";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import useRouter from "@/hooks/useAppRouter";
+import { useFocusedRefetchInterval } from "@/hooks/useFocusedRefetchInterval";
 import { useTVItemActionModal } from "@/hooks/useTVItemActionModal";
 import { useSettings } from "@/utils/atoms/settings";
 import { recentlyAddedSeeAllParams } from "@/utils/library/seeAll";
@@ -150,6 +151,7 @@ const InfiniteScrollingCollectionListComponent: React.FC<Props> = ({
     },
     [onItemFocus],
   );
+  const refetchInterval = useFocusedRefetchInterval(60 * 1000);
 
   const { data, isLoading, isFetchingNextPage, hasNextPage, fetchNextPage } =
     useInfiniteQuery({
@@ -164,7 +166,7 @@ const InfiniteScrollingCollectionListComponent: React.FC<Props> = ({
       },
       initialPageParam: 0,
       staleTime: 60 * 1000,
-      refetchInterval: 60 * 1000,
+      refetchInterval,
       refetchOnWindowFocus: false,
       refetchOnReconnect: true,
       enabled,

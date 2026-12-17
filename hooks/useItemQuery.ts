@@ -3,6 +3,7 @@ import { getLibraryApi } from "@jellyfin/sdk/lib/utils/api";
 import { useQuery } from "@tanstack/react-query";
 import { useAtom } from "jotai";
 import { Platform } from "react-native";
+import { useFocusedRefetchInterval } from "@/hooks/useFocusedRefetchInterval";
 import { useDownload } from "@/providers/DownloadProvider";
 import { apiAtom, userAtom } from "@/providers/JellyfinProvider";
 
@@ -28,6 +29,9 @@ export const useItemQuery = (
   const [api] = useAtom(apiAtom);
   const [user] = useAtom(userAtom);
   const { getDownloadedItemById } = useDownload();
+  const refetchInterval = useFocusedRefetchInterval(
+    !isOffline && Platform.isTV ? 60 * 1000 : undefined,
+  );
 
   // Calculate final fields: use excludeFields if provided, otherwise use fields
   const finalFields = excludeFields
@@ -60,7 +64,7 @@ export const useItemQuery = (
     },
     enabled: !!itemId,
     staleTime: isOffline ? Infinity : 60 * 1000,
-    refetchInterval: !isOffline && Platform.isTV ? 60 * 1000 : undefined,
+    refetchInterval,
     refetchOnMount: true,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,

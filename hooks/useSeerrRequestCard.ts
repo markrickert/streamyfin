@@ -4,6 +4,7 @@ import {
   SEERR_CARD_BACKDROP_SIZE,
   SEERR_DOWNLOAD_REFRESH_MS,
 } from "@/constants/Seerr";
+import { useFocusedRefetchInterval } from "@/hooks/useFocusedRefetchInterval";
 import { useSeerr } from "@/hooks/useSeerr";
 import { useSeerrCanRequest } from "@/hooks/useSeerrCanRequest";
 import { useSeerrTitleDetails } from "@/hooks/useSeerrDiscoverData";
@@ -33,14 +34,16 @@ export const useSeerrRequestCard = (request: MediaRequest) => {
   // Asked again only while one of its downloads runs, to move the badge
   // along: the list, asked again on each visit, brings the rest.
   const downloading = requestDownloads(request).length > 0;
+  const refetchInterval = useFocusedRefetchInterval((query) =>
+    requestDownloads(query.state.data ?? request).length > 0
+      ? SEERR_DOWNLOAD_REFRESH_MS
+      : false,
+  );
   const { data: refreshed } = useQuery({
     queryKey: ["seerr", "requests", mediaType, request.id],
     queryFn: async () => seerrApi?.getRequest(request.id),
     enabled: !!seerrApi && downloading,
-    refetchInterval: (query) =>
-      requestDownloads(query.state.data ?? request).length > 0
-        ? SEERR_DOWNLOAD_REFRESH_MS
-        : false,
+    refetchInterval,
   });
 
   // A query switched off still answers from the cache, kept for a day: the

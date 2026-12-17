@@ -2,6 +2,7 @@ import { getShowApi } from "@jellyfin/sdk/lib/utils/api";
 import { useQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 import { Platform } from "react-native";
+import { useFocusedRefetchInterval } from "@/hooks/useFocusedRefetchInterval";
 import { useDownload } from "@/providers/DownloadProvider";
 import { apiAtom, userAtom } from "@/providers/JellyfinProvider";
 import {
@@ -31,6 +32,9 @@ export function useSeriesQueries(seriesId: string, isOffline: boolean) {
     isOffline,
     downloadsKeyPart(isOffline, refreshKey),
   ];
+  const refetchInterval = useFocusedRefetchInterval(
+    !isOffline && Platform.isTV ? 60 * 1000 : undefined,
+  );
   const { data: item } = useQuery({
     queryKey: seriesKey,
     queryFn: async () => {
@@ -49,7 +53,7 @@ export function useSeriesQueries(seriesId: string, isOffline: boolean) {
     select: (data) => (isJellyfinItem(data) ? data : null),
     refetchOnMount: refetchUnlessItem,
     staleTime: isOffline ? Infinity : 60 * 1000,
-    refetchInterval: !isOffline && Platform.isTV ? 60 * 1000 : undefined,
+    refetchInterval,
     enabled: isOffline || (!!api && !!user?.Id),
   });
 
@@ -83,7 +87,7 @@ export function useSeriesQueries(seriesId: string, isOffline: boolean) {
           (a.IndexNumber ?? 0) - (b.IndexNumber ?? 0),
       ),
     staleTime: isOffline ? Infinity : 60 * 1000,
-    refetchInterval: !isOffline && Platform.isTV ? 60 * 1000 : undefined,
+    refetchInterval,
     enabled: isOffline || (!!api && !!user?.Id),
   });
 

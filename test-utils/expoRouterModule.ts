@@ -9,6 +9,7 @@ export const {
   useNavigation,
   useLocalSearchParams,
   useGlobalSearchParams,
+  useIsFocused,
   useFocusEffect,
 } = expoRouterModule;
 export { router };

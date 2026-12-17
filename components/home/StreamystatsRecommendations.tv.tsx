@@ -15,6 +15,7 @@ import { TVPosterCard } from "@/components/tv/TVPosterCard";
 import { useScaledTVSizes } from "@/constants/TVSizes";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import useRouter from "@/hooks/useAppRouter";
+import { useFocusedRefetchInterval } from "@/hooks/useFocusedRefetchInterval";
 import { useTVItemActionModal } from "@/hooks/useTVItemActionModal";
 import { apiAtom, userAtom } from "@/providers/JellyfinProvider";
 import { useSettings } from "@/utils/atoms/settings";
@@ -63,6 +64,7 @@ export const StreamystatsRecommendations: React.FC<Props> = ({
   });
 
   const jellyfinServerId = serverInfo?.Id;
+  const refetchInterval = useFocusedRefetchInterval(60 * 1000);
 
   const {
     data: recommendationIds,
@@ -105,7 +107,7 @@ export const StreamystatsRecommendations: React.FC<Props> = ({
       Boolean(jellyfinServerId) &&
       Boolean(user?.Id),
     staleTime: 60 * 1000,
-    refetchInterval: 60 * 1000,
+    refetchInterval,
     refetchOnWindowFocus: false,
   });
 
@@ -138,7 +140,7 @@ export const StreamystatsRecommendations: React.FC<Props> = ({
     enabled:
       Boolean(recommendationIds?.length) && Boolean(api) && Boolean(user?.Id),
     staleTime: 60 * 1000,
-    refetchInterval: 60 * 1000,
+    refetchInterval,
     refetchOnWindowFocus: false,
   });
 

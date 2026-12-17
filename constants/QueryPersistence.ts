@@ -53,6 +53,14 @@ export const PERSISTED_QUERY_FAMILIES: readonly string[] = [
 export const MAX_PERSISTED_PAGES = 3;
 
 /**
+ * Startup refetches answer over several seconds. Writing at the default once
+ * per second serializes the whole cache each time; five seconds folds them
+ * into one write. The cache is an offline snapshot, not the only copy of user
+ * work, so a write may wait that long.
+ */
+export const QUERY_CACHE_WRITE_THROTTLE_MS = 5_000;
+
+/**
  * Infinite queries written with every page they hold. The music lists are the
  * only offline source for browsing music, and an album, artist or playlist
  * past the cut would be unreachable without a connection.

@@ -103,6 +103,7 @@ import {
   AdaptiveAuto,
   streamBitrateOf,
 } from "@/utils/adaptiveAuto";
+import { nativePlayerActiveAtom } from "@/utils/atoms/nativePlayer";
 import {
   getActivePlayerType,
   isNativeChromeActive,
@@ -600,6 +601,13 @@ const NativePlayerProviderInner: React.FC<{
   const [activeItem, setActiveItem] = useState<BaseItemDto | null>(null);
   const [isActive, setIsActive] = useState(false);
   const nativePipRef = useRef(false);
+
+  // The fully native player overlays the route tree without navigating, so
+  // focus alone never tells a screen that playback covers it.
+  useEffect(() => {
+    store.set(nativePlayerActiveAtom, isActive);
+  }, [isActive, store]);
+
   // How the last session's player closed, for a request that was meant to
   // swap into it (beginSession).
   const lastDismissalRef = useRef<{

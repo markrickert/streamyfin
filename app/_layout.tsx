@@ -20,6 +20,7 @@ import { OfflineProgressSync } from "@/components/OfflineProgressSync";
 import { PendingAccountSaveModal } from "@/components/PendingAccountSaveModal";
 import { SeerrAutoLogin } from "@/components/seerr/SeerrAutoLogin";
 import { SyncPlayPlaybackBridge } from "@/components/syncplay/SyncPlayPlaybackBridge";
+import { QUERY_CACHE_WRITE_THROTTLE_MS } from "@/constants/QueryPersistence";
 import { TV_LAUNCH_BACKGROUND_COLOR } from "@/constants/TVLaunch";
 import { ActionSheetInsets } from "@/hooks/useActionSheet";
 import { enableTVMenuKeyInterception } from "@/hooks/useTVBackHandler";
@@ -311,6 +312,7 @@ const queryClient = new QueryClient({
 const mmkvPersister = withoutPersistedMutations(
   withoutRedundantSaves(
     createSyncStoragePersister({
+      throttleTime: QUERY_CACHE_WRITE_THROTTLE_MS,
       storage: {
         getItem: (key) => storage.getString(key) ?? null,
         setItem: (key, value) => storage.set(key, value),

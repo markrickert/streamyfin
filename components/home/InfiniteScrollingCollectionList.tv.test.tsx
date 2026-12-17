@@ -1,9 +1,10 @@
 import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client/models";
-import { render, renderHook, screen } from "@testing-library/react-native";
+import { act, render, renderHook, screen } from "@testing-library/react-native";
 import { Provider as JotaiProvider } from "jotai";
 import type { ReactElement, ReactNode } from "react";
 import { Dimensions, FlatList, type FlatListProps } from "react-native";
 import { makeItems } from "@/test-utils/baseItems";
+import { setExpoRouterFocused } from "@/test-utils/expoRouter";
 import { JotaiQueryWrapper } from "@/test-utils/queryWrapper";
 import { stubReactNative } from "@/test-utils/reactNative";
 
@@ -96,6 +97,8 @@ describe("InfiniteScrollingCollectionList (TV)", () => {
   });
 
   afterEach(() => {
+    setExpoRouterFocused(true);
+    jest.useRealTimers();
     jest.restoreAllMocks();
   });
 
@@ -211,5 +214,41 @@ describe("InfiniteScrollingCollectionList (TV)", () => {
     for (let i = 0; i < visibleCardCount; i += 1) {
       expect(screen.getByText(`Item ${i}`)).toBeOnTheScreen();
     }
+  });
+
+  it("pauses polling while unfocused and resumes it when focused", async () => {
+    jest.useFakeTimers({ doNotFake: ["performance"] });
+    let fetches = 0;
+    const items = makeItems(10, "Item");
+
+    await renderShelf(
+      <InfiniteScrollingCollectionList
+        title='Movies'
+        orientation='vertical'
+        queryKey={["tv-shelf", "focus-polling"]}
+        queryFn={async () => {
+          fetches += 1;
+          return items;
+        }}
+      />,
+    );
+    await screen.findByText("Item 0");
+    expect(fetches).toBe(1);
+
+    await act(async () => {
+      setExpoRouterFocused(false);
+    });
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(120_000);
+    });
+    expect(fetches).toBe(1);
+
+    await act(async () => {
+      setExpoRouterFocused(true);
+    });
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(60_000);
+    });
+    expect(fetches).toBe(2);
   });
 });

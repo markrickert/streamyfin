@@ -39,6 +39,7 @@ import {
 } from "@/constants/TVDetailLayout";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import useRouter from "@/hooks/useAppRouter";
+import { useFocusedRefetchInterval } from "@/hooks/useFocusedRefetchInterval";
 import { useSafeAreaInsets } from "@/hooks/useSafeAreaInsets";
 import { useSeerrSeriesRequest } from "@/hooks/useSeerrSeriesRequest";
 import { useShuffleQueue } from "@/hooks/useShuffleQueue";
@@ -133,6 +134,10 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
     setFocusedCount((c) => Math.max(0, c - 1));
   }, []);
 
+  const refetchInterval = useFocusedRefetchInterval(
+    !isOffline ? 60 * 1000 : undefined,
+  );
+
   // Fetch seasons
   const seasonsQuery = useQuery({
     queryKey: [
@@ -155,7 +160,7 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
       return response.data.Items || [];
     },
     staleTime: isOffline ? Infinity : 60 * 1000,
-    refetchInterval: !isOffline ? 60 * 1000 : undefined,
+    refetchInterval,
     enabled: isOffline || (!!api && !!user?.Id && !!item.Id),
   });
   const { data: seasons = [] } = seasonsQuery;
@@ -236,7 +241,7 @@ export const TVSeriesPage: React.FC<TVSeriesPageProps> = ({
       return res.data.Items || [];
     },
     staleTime: isOffline ? Infinity : 60 * 1000,
-    refetchInterval: !isOffline ? 60 * 1000 : undefined,
+    refetchInterval,
     enabled: isOffline
       ? !!item.Id && selectedSeasonNumber !== null
       : !!api && !!user?.Id && !!item.Id && !!selectedSeasonId,

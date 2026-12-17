@@ -5,6 +5,7 @@ import type {
 } from "@jellyfin/sdk/lib/generated-client";
 import { getSessionApi } from "@jellyfin/sdk/lib/utils/api";
 import { act, render, waitFor } from "@testing-library/react-native";
+import { getDefaultStore } from "jotai";
 import type { NativePlayerEvents } from "@/modules/mpv-player";
 import {
   type CastDoubleState,
@@ -16,6 +17,7 @@ import {
 import { CACHE, fakeFiles } from "@/test-utils/fileSystem";
 import type { makeApi } from "@/test-utils/jellyfinApi";
 import { stubReactNative } from "@/test-utils/reactNative";
+import { nativePlayerActiveAtom } from "@/utils/atoms/nativePlayer";
 import { choosePlay } from "@/utils/cast/playTarget";
 import { localSubtitleFileName } from "@/utils/nativePlayer/externalSubtitles";
 import {
@@ -625,6 +627,7 @@ const start = async (request: () => Promise<unknown>) => {
 
 beforeEach(() => {
   stubReactNative();
+  getDefaultStore().set(nativePlayerActiveAtom, false);
   mockNative.session = null;
   mockNative.listeners.clear();
   mockNative.presented = [];
@@ -669,6 +672,21 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.restoreAllMocks();
+});
+
+describe("the native player activity atom", () => {
+  test("follows the presented player", async () => {
+    await mount();
+    const store = getDefaultStore();
+    expect(store.get(nativePlayerActiveAtom)).toBe(false);
+
+    await open("item-1");
+    await settle();
+    expect(store.get(nativePlayerActiveAtom)).toBe(true);
+
+    await startClosing();
+    expect(store.get(nativePlayerActiveAtom)).toBe(false);
+  });
 });
 
 // Sentry REACT-NATIVE-BR: every event carried replace: true, so each was a

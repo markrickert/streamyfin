@@ -25,6 +25,7 @@ import {
   cacheVersionAtom,
   userAtom,
 } from "@/providers/JellyfinProvider";
+import { setExpoRouterFocused } from "@/test-utils/expoRouter";
 import type { makeApi } from "@/test-utils/jellyfinApi";
 import { UnderNativeTabs } from "@/test-utils/nativeTabs";
 import { stubReactNative } from "@/test-utils/reactNative";
@@ -352,8 +353,39 @@ describe("Home.tv behaviours", () => {
   });
 
   afterEach(() => {
+    setExpoRouterFocused(true);
     jest.mocked(updateTVDiscovery).mockReset();
     jest.useRealTimers();
+  });
+
+  test("pauses user views and hero polling while unfocused and resumes it when focused", async () => {
+    withSettings({ showHeroCarousel: true, showHomeBackdrop: false });
+    const countRequests = (pattern: RegExp) =>
+      api.mock.history.get.filter((request) => pattern.test(request.url ?? ""))
+        .length;
+    await render(<Home />, { wrapper: Wrapper });
+    await screen.findByText("Resume 0");
+
+    expect(countRequests(/\/UserViews\?/)).toBe(1);
+    expect(countRequests(/fields=Overview/)).toBe(2);
+
+    await act(async () => {
+      setExpoRouterFocused(false);
+    });
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(120_000);
+    });
+    expect(countRequests(/\/UserViews\?/)).toBe(1);
+    expect(countRequests(/fields=Overview/)).toBe(2);
+
+    await act(async () => {
+      setExpoRouterFocused(true);
+    });
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(60_000);
+    });
+    expect(countRequests(/\/UserViews\?/)).toBe(2);
+    expect(countRequests(/fields=Overview/)).toBe(4);
   });
 
   // Clearing the cache rebuilds Home's content under the same Home: the new
