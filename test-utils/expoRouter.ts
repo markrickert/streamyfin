@@ -34,17 +34,16 @@ export const setExpoRouterFocused = (focused: boolean) => {
   for (const listener of [...focusListeners]) listener();
 };
 
+const subscribeToFocus = (listener: () => void) => {
+  focusListeners.add(listener);
+  return () => {
+    focusListeners.delete(listener);
+  };
+};
+
+const getFocus = () => screenFocused;
 const useIsFocused = () =>
-  useSyncExternalStore(
-    (listener) => {
-      focusListeners.add(listener);
-      return () => {
-        focusListeners.delete(listener);
-      };
-    },
-    () => screenFocused,
-    () => screenFocused,
-  );
+  useSyncExternalStore(subscribeToFocus, getFocus, getFocus);
 
 /**
  * An `expo-router` module double for perf scenarios: a screen rendered on its

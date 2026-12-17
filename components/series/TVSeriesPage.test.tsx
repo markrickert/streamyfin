@@ -19,10 +19,6 @@ jest.mock("@/hooks/useSeerrSeriesRequest", () => ({
   useSeerrSeriesRequest: () => mockRequestMore,
 }));
 
-jest.mock("expo-router", () => ({
-  ...jest.requireActual("@/test-utils/expoRouter").expoRouterModule,
-  useSegments: () => ["(auth)", "(tabs)", "(home)"],
-}));
 jest.mock(
   "@/hooks/useAppRouter",
   () => jest.requireActual("@/test-utils/stubModules").appRouterModule,
@@ -158,7 +154,8 @@ describe("TVSeriesPage Request more", () => {
 });
 
 describe("TVSeriesPage polling", () => {
-  const stubSeriesApi = () => {
+  const renderPollingPage = async (nativePlayerActive = false) => {
+    jest.useFakeTimers({ doNotFake: ["performance"] });
     const api = makeApi();
     api.mock.onGet(/\/Shows\/series-1\/Seasons/).reply(200, {
       Items: [
@@ -166,60 +163,36 @@ describe("TVSeriesPage polling", () => {
       ],
     });
     api.mock.onGet(/\/Shows\/series-1\/Episodes/).reply(200, { Items: [] });
-    return api;
-  };
 
-  const pollingStore = (api: ReturnType<typeof makeApi>) => {
     const store = createStore();
     store.set(apiAtom, api);
     store.set(userAtom, { Id: "user-1" });
-    return store;
+    store.set(nativePlayerActiveAtom, nativePlayerActive);
+    await renderPage(store);
+    await waitFor(() => expect(api.mock.history.get).toHaveLength(2));
+    return { api, store };
   };
 
   test("pauses while unfocused and resumes when focused", async () => {
-    jest.useFakeTimers({ doNotFake: ["performance"] });
-    const api = stubSeriesApi();
+    const { api } = await renderPollingPage();
 
-    await renderPage(pollingStore(api));
-    await waitFor(() => expect(api.mock.history.get).toHaveLength(2));
-
-    await act(async () => {
-      setExpoRouterFocused(false);
-    });
-    await act(async () => {
-      await jest.advanceTimersByTimeAsync(120_000);
-    });
+    await act(async () => setExpoRouterFocused(false));
+    await act(() => jest.advanceTimersByTimeAsync(120_000));
     expect(api.mock.history.get).toHaveLength(2);
 
-    await act(async () => {
-      setExpoRouterFocused(true);
-    });
-    await act(async () => {
-      await jest.advanceTimersByTimeAsync(60_000);
-    });
+    await act(async () => setExpoRouterFocused(true));
+    await act(() => jest.advanceTimersByTimeAsync(60_000));
     expect(api.mock.history.get).toHaveLength(4);
   });
 
   test("pauses while the native player is presented and resumes when it closes", async () => {
-    jest.useFakeTimers({ doNotFake: ["performance"] });
-    const api = stubSeriesApi();
-    const store = pollingStore(api);
-    store.set(nativePlayerActiveAtom, true);
+    const { api, store } = await renderPollingPage(true);
 
-    await renderPage(store);
-    await waitFor(() => expect(api.mock.history.get).toHaveLength(2));
-
-    await act(async () => {
-      await jest.advanceTimersByTimeAsync(120_000);
-    });
+    await act(() => jest.advanceTimersByTimeAsync(120_000));
     expect(api.mock.history.get).toHaveLength(2);
 
-    await act(async () => {
-      store.set(nativePlayerActiveAtom, false);
-    });
-    await act(async () => {
-      await jest.advanceTimersByTimeAsync(60_000);
-    });
+    await act(async () => store.set(nativePlayerActiveAtom, false));
+    await act(() => jest.advanceTimersByTimeAsync(60_000));
     expect(api.mock.history.get).toHaveLength(4);
   });
 });

@@ -29,12 +29,14 @@ const SCALE_PADDING = scaleSize(20);
 interface WatchlistSectionProps extends ViewProps {
   watchlist: StreamystatsWatchlist;
   jellyfinServerId: string;
+  refetchInterval: number | undefined;
   onItemFocus?: (item: BaseItemDto) => void;
 }
 
 const WatchlistSection: React.FC<WatchlistSectionProps> = ({
   watchlist,
   jellyfinServerId,
+  refetchInterval,
   onItemFocus,
   ...props
 }) => {
@@ -49,7 +51,6 @@ const WatchlistSection: React.FC<WatchlistSectionProps> = ({
   const { showItemActions } = useTVItemActionModal();
   const segments = useSegments();
   const from = (segments as string[])[2] || "(home)";
-  const refetchInterval = useFocusedRefetchInterval(60 * 1000);
 
   const { data: items, isLoading } = useQuery({
     queryKey: [
@@ -376,6 +377,7 @@ export const StreamystatsPromotedWatchlists: React.FC<
           key={watchlist.id}
           watchlist={watchlist}
           jellyfinServerId={jellyfinServerId!}
+          refetchInterval={refetchInterval}
           onItemFocus={onItemFocus}
           {...props}
         />

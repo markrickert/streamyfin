@@ -681,7 +681,6 @@ describe("the native player activity atom", () => {
     expect(store.get(nativePlayerActiveAtom)).toBe(false);
 
     await open("item-1");
-    await settle();
     expect(store.get(nativePlayerActiveAtom)).toBe(true);
 
     await startClosing();

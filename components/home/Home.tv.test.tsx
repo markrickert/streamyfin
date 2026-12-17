@@ -369,21 +369,13 @@ describe("Home.tv behaviours", () => {
     expect(countRequests(/\/UserViews\?/)).toBe(1);
     expect(countRequests(/fields=Overview/)).toBe(2);
 
-    await act(async () => {
-      setExpoRouterFocused(false);
-    });
-    await act(async () => {
-      await jest.advanceTimersByTimeAsync(120_000);
-    });
+    await act(async () => setExpoRouterFocused(false));
+    await act(() => jest.advanceTimersByTimeAsync(120_000));
     expect(countRequests(/\/UserViews\?/)).toBe(1);
     expect(countRequests(/fields=Overview/)).toBe(2);
 
-    await act(async () => {
-      setExpoRouterFocused(true);
-    });
-    await act(async () => {
-      await jest.advanceTimersByTimeAsync(60_000);
-    });
+    await act(async () => setExpoRouterFocused(true));
+    await act(() => jest.advanceTimersByTimeAsync(60_000));
     expect(countRequests(/\/UserViews\?/)).toBe(2);
     expect(countRequests(/fields=Overview/)).toBe(4);
   });

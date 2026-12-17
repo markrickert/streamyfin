@@ -218,37 +218,26 @@ describe("InfiniteScrollingCollectionList (TV)", () => {
 
   it("pauses polling while unfocused and resumes it when focused", async () => {
     jest.useFakeTimers({ doNotFake: ["performance"] });
-    let fetches = 0;
     const items = makeItems(10, "Item");
+    const queryFn = jest.fn(async () => items);
 
     await renderShelf(
       <InfiniteScrollingCollectionList
         title='Movies'
         orientation='vertical'
         queryKey={["tv-shelf", "focus-polling"]}
-        queryFn={async () => {
-          fetches += 1;
-          return items;
-        }}
+        queryFn={queryFn}
       />,
     );
     await screen.findByText("Item 0");
-    expect(fetches).toBe(1);
+    expect(queryFn).toHaveBeenCalledTimes(1);
 
-    await act(async () => {
-      setExpoRouterFocused(false);
-    });
-    await act(async () => {
-      await jest.advanceTimersByTimeAsync(120_000);
-    });
-    expect(fetches).toBe(1);
+    await act(async () => setExpoRouterFocused(false));
+    await act(() => jest.advanceTimersByTimeAsync(120_000));
+    expect(queryFn).toHaveBeenCalledTimes(1);
 
-    await act(async () => {
-      setExpoRouterFocused(true);
-    });
-    await act(async () => {
-      await jest.advanceTimersByTimeAsync(60_000);
-    });
-    expect(fetches).toBe(2);
+    await act(async () => setExpoRouterFocused(true));
+    await act(() => jest.advanceTimersByTimeAsync(60_000));
+    expect(queryFn).toHaveBeenCalledTimes(2);
   });
 });

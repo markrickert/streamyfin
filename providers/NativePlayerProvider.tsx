@@ -599,7 +599,7 @@ const NativePlayerProviderInner: React.FC<{
   // Play mid-swap, fast taps) can interleave — only the newest may commit.
   const playRequestTokenRef = useRef(0);
   const [activeItem, setActiveItem] = useState<BaseItemDto | null>(null);
-  const [isActive, setIsActive] = useState(false);
+  const isActive = activeItem !== null;
   const nativePipRef = useRef(false);
 
   // The fully native player overlays the route tree without navigating, so
@@ -1676,7 +1676,6 @@ const NativePlayerProviderInner: React.FC<{
           releaseLiveStream(session);
           sessionRef.current = null;
           setActiveItem(null);
-          setIsActive(false);
           revalidateProgressCache();
           unlockOrientation();
           holdInactivity(false);
@@ -1712,7 +1711,6 @@ const NativePlayerProviderInner: React.FC<{
       if (sessionRef.current !== session) return true;
       session.committed = true;
       setActiveItem(session.item);
-      setIsActive(true);
       // Empty the legacy single-slot state before playback starts: it is
       // still read by hooks/useWebsockets, and a stale coalesced "Stop" or
       // "Seek" left over from browsing must not fire at the player.
@@ -1883,7 +1881,6 @@ const NativePlayerProviderInner: React.FC<{
       if (sessionRef.current === session) {
         sessionRef.current = null;
         setActiveItem(null);
-        setIsActive(false);
         // Not after the reports: they can wait for their timeout, and a JS
         // player that holds the count meanwhile would have it released.
         holdInactivity(false);
