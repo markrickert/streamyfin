@@ -37,17 +37,26 @@ export async function findSeerrTitles({
 }): Promise<SeerrTitle[]> {
   signal?.throwIfAborted();
   // Seerr's patterns are lower case; the parsed link already is.
-  const { results } = await seerrApi.search(
+  const { results, page, totalPages, totalResults } = await seerrApi.search(
     { query: `${link.provider}:${link.id}`, page: 1 },
     { signal, timeout: timeoutMs },
   );
-  if (!Array.isArray(results))
+  if (
+    page !== 1 ||
+    totalPages !== 1 ||
+    !Array.isArray(results) ||
+    totalResults !== results.length
+  )
     throw new Error("Incomplete Seerr search response");
-  const titles = results
-    .filter(isMovieOrTvResult)
-    .filter((title) => Number.isSafeInteger(title.id) && Number(title.id) > 0)
-    .filter(
-      (title) => link.provider !== "tvdb" || title.mediaType === MediaType.TV,
-    );
+  const titles: SeerrTitle[] = [];
+  for (const result of results) {
+    if (typeof result?.mediaType !== "string" || !result.mediaType.trim())
+      throw new Error("Invalid Seerr result");
+    if (!isMovieOrTvResult(result)) continue;
+    if (link.provider === "tvdb" && result.mediaType !== MediaType.TV) continue;
+    if (!Number.isSafeInteger(result.id) || Number(result.id) <= 0)
+      throw new Error("Invalid Seerr title id");
+    titles.push(result);
+  }
   return uniqBy(titles, (title) => `${title.mediaType}:${title.id}`);
 }

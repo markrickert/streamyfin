@@ -43,7 +43,8 @@ const providerIdOf = (
 ) => {
   const ids = item.ProviderIds ?? {};
   const key = Object.keys(ids).find((name) => name.toLowerCase() === provider);
-  return key ? ids[key]?.trim().toLowerCase() : undefined;
+  const id = key ? ids[key]?.trim().toLowerCase() : undefined;
+  return provider === "tvdb" ? id?.replace(/^0+/, "") : id;
 };
 
 /**
@@ -57,9 +58,8 @@ const providerIdOf = (
  * mistake an unfinished search for an absent title; `signal` stops it between
  * and during requests.
  *
- * Several copies of a title (two libraries, two versions) all match; the
- * pages come back in a fixed order and the lowest id of the first page that
- * holds one is taken, so a link opens the same copy every time.
+ * Stock Jellyfin orders by SortName, Name, then DateCreated. Finish only
+ * the first matching name group, choosing the lowest matching item id.
  */
 export async function findLibraryItem({
   api,
@@ -77,10 +77,13 @@ export async function findLibraryItem({
   timeoutMs?: number;
 }): Promise<LibraryLookup> {
   let requests = 0;
-  let scanned = 0;
+  const seen = new Set<string>();
+  let match: { Id: string; Type: BaseItemKind } | undefined;
+  let group: { sortName: string; name: string } | undefined;
   const itemTypes = itemTypesOf(link);
 
-  for (let startIndex = 0; ; startIndex += pageSize) {
+  while (true) {
+    const startIndex = seen.size;
     signal?.throwIfAborted();
     requests += 1;
     const { data } = await getLibraryApi(api).getItems(
@@ -91,7 +94,7 @@ export async function findLibraryItem({
         hasImdbId: link.provider === "imdb" ? true : undefined,
         hasTvdbId: link.provider === "tvdb" ? true : undefined,
         hasTmdbId: link.provider === "tmdb" ? true : undefined,
-        fields: ["ProviderIds"],
+        fields: ["ProviderIds", "SortName"],
         sortBy: ["SortName", "DateCreated"],
         sortOrder: ["Ascending"],
         startIndex,
@@ -109,25 +112,39 @@ export async function findLibraryItem({
     ) {
       throw new Error("Incomplete Jellyfin library page");
     }
-    scanned += items.length;
-
-    const match = items
-      .filter(
-        (item): item is BaseItemDto & { Id: string; Type: BaseItemKind } =>
-          !!item.Id &&
-          !!item.Type &&
-          itemTypes.includes(item.Type) &&
-          providerIdOf(item, link.provider) === link.id,
-      )
-      .sort((a, b) => (a.Id < b.Id ? -1 : a.Id > b.Id ? 1 : 0))[0];
-    if (match) {
-      return {
-        kind: "hit",
-        item: { Id: match.Id, Type: match.Type },
-        requests,
-      };
+    // Servers may cap a page below the requested limit. Only an empty
+    // response proves exhaustion with total counts disabled.
+    if (!items.length)
+      return match
+        ? { kind: "hit", item: match, requests }
+        : { kind: "miss", requests, scanned: startIndex };
+    for (const item of items) {
+      // Repeated rows can mean the server ignored the offset or the
+      // catalog shifted mid-scan. Either leaves library coverage unknown.
+      if (typeof item.Id !== "string" || !item.Id || seen.has(item.Id))
+        throw new Error("Invalid Jellyfin library page");
+      seen.add(item.Id);
+      if (
+        match &&
+        group &&
+        (item.SortName !== group.sortName || item.Name !== group.name)
+      ) {
+        return { kind: "hit", item: match, requests };
+      }
+      if (
+        item.Type &&
+        itemTypes.includes(item.Type) &&
+        providerIdOf(item, link.provider) === link.id &&
+        (!match || item.Id < match.Id)
+      ) {
+        if (!match && item.SortName != null && item.Name != null) {
+          group = { sortName: item.SortName, name: item.Name };
+        }
+        match = { Id: item.Id, Type: item.Type };
+      }
     }
-    // A short page is the last one.
-    if (items.length < pageSize) return { kind: "miss", requests, scanned };
+    // Without both keys the group boundary is unknown. Keep the lowest
+    // matching id on this page without fetching the rest of the catalog.
+    if (match && !group) return { kind: "hit", item: match, requests };
   }
 }

@@ -47,6 +47,7 @@ import {
 } from "@/utils/providerLinks/pendingLink";
 import { getTopShelfItemPath } from "@/utils/tvDiscovery/itemPath";
 
+const CANCELLED = Symbol("cancelled");
 const HOME = "/(auth)/(tabs)/(home)";
 
 const seerrPage = (title: SeerrTitle) =>
@@ -101,17 +102,16 @@ export function ProviderLinkResolver({
   const [found, setFound] = useState<{ page: string; account: string }>();
   // The account the lookup started in. A ref: binding it must not restart
   // the lookup it binds.
-  const boundRef = useRef<string | null>(null);
+  const boundRef = useRef<string | null | typeof CANCELLED>(null);
   const activeLookup = useRef<AbortController | null>(null);
 
   const provider = parseProviderLink(segments)?.provider;
   const id = parseProviderLink(segments)?.id;
 
-  // A valid link takes over from every one before it; a malformed one names
-  // no title, and leaves an older lookup alone.
+  // Even invalid input supersedes a pending title.
   const [turn, setTurn] = useState<number>();
   useEffect(() => {
-    if (provider && id) setTurn(claimProviderLink());
+    setTurn(claimProviderLink());
   }, [id, provider]);
   const newest = useSyncExternalStore(
     subscribeNewestProviderLink,
@@ -121,14 +121,16 @@ export function ProviderLinkResolver({
 
   useEffect(() => {
     // Signed out, the auth guard takes the app to the login screen.
-    if (!provider || !id || !api || !userId || !account) return;
+    if (!provider || !id || !userId || !account) return;
     if (turn === undefined || superseded) return;
     // Bound to another session: cancelled. Only Retry starts it again.
     if (boundRef.current !== null && boundRef.current !== account) {
+      boundRef.current = CANCELLED;
       setFound(undefined);
       setStatus("session_changed");
       return;
     }
+    if (!api) return;
     boundRef.current = account;
 
     // Leaving the screen, a new session, a newer link or a retry ends this

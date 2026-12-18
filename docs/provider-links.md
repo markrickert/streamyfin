@@ -20,7 +20,7 @@ streamyfin://open/tvdb/<TVDB series id>
 - One id per link. Nothing may follow the id.
 - An IMDb id is `tt` followed by 7 to 10 digits: a title, movie or series. Other IMDb
   ids (`nm…` for people) are refused.
-- A TVDB id is a positive whole number without leading zeros, and names a series.
+- A TVDB id is a positive series number of up to ten digits. Leading zeros are ignored.
 - The provider name and the `tt` prefix are read without regard to case.
 
 A link that does not match, a bare `streamyfin://open` included, is reported as invalid
@@ -41,7 +41,7 @@ screen showing at that moment.
   the link interrupted. Back from the title returns to exactly that screen.
 - **Running app, on any other signed-in screen** (TV Settings, a full-screen route such
   as the video or music player): the resolver opens over the whole app, at the root
-  (`app/(auth)/linked/`), and replaces itself with the same movie or series screen there.
+  (`app/(auth)/linked/open/`), and replaces itself with the same movie or series screen there.
   Back from the title returns to exactly that screen, which stays as it was. Pages opened
   from that title go into a second set of tabs above it, because they link into a tab's
   stack: Back still unwinds them in order.
@@ -73,16 +73,18 @@ screen showing at that moment.
   the user to sign in (`utils/providerLinks/pendingLink.ts`). Whichever account completes
   sign-in, the guard opens the resolver in Home's stack in place of Home, so Back from the
   title goes Home. A link tapped on the login screen is held the same way. The held link
-  opens once. A newer valid link replaces it, and a malformed one leaves it as it is.
+  opens once. The newest open link replaces it. Malformed input shows the invalid-link
+  message after sign-in without looking up the earlier title.
 - **Signed out from a lookup**: the lookup belonged to that session. It is not held, and
   the next sign-in lands on Home.
-- **Two links in a row**: a newer valid link ends the older lookup and takes that
-  resolver out of its stack, so a late answer opens nothing and Back skips it. A
-  malformed link names no title and leaves the older lookup running. A title found while
+- **Two links in a row**: a newer open link ends the older lookup and takes that
+  resolver out of its stack, so a late answer opens nothing and Back skips it. This also
+  applies when the new link is malformed. A title found while
   another screen covers its resolver opens when the user goes back to it.
 - **Account or server change**: a lookup belongs to the account and server it started in
   (`accountKeyFor`, the server id and the user id). Changing either cancels it, and says
-  so with Retry, which looks the title up in the session now active. A new address for
+  so with Retry, which looks the title up in the session now active. Returning to the
+  original session also requires Retry. A new address for
   the same server (the home network, the address migration) starts it again there.
 
 ## How the search works
@@ -90,25 +92,38 @@ screen showing at that moment.
 Stock Jellyfin can filter on whether an item has an IMDb or TVDB id, not on its value.
 The lookup (`utils/providerLinks/findLibraryItem.ts`) asks `/Items` for the user's
 movies and series (series only for TVDB) that have the provider's id, with
-`fields=ProviderIds`, no images and no user data, in pages of
-`PROVIDER_LINK_LOOKUP_PAGE_SIZE` (`constants/ProviderLinks.ts`), sorted by name then date
-added, and compares the ids itself. It stops at the first page holding a match and takes
-the lowest item id of that page. Only a short last page means "not in the library".
+`ProviderIds` and `SortName` requested, images and user data disabled, and a page
+limit of `PROVIDER_LINK_LOOKUP_PAGE_SIZE` (`constants/ProviderLinks.ts`). Each
+request advances by the number of rows returned, even on a short page. Only an
+empty page confirms a miss. Repeated item ids or a mismatched offset offer Retry.
+
+[Stock Jellyfin v10.11.5](https://github.com/jellyfin/jellyfin/blob/v10.11.5/Jellyfin.Server.Implementations/Item/BaseItemRepository.cs#L1545-L1601)
+orders this query by `SortName`, then `Name`, then `DateCreated`. Starting at the
+first exact provider match, Streamyfin chooses the lowest matching item id among
+consecutive rows with the same `SortName` and `Name`. It stops at the first
+different pair, fetching another page only if the group reaches the page end.
+If the first match lacks either key, Streamyfin chooses the lowest matching id
+on that page. It cannot break ties across pages without both keys.
 
 Seerr results are distinct by media type and TMDB id. People are ignored, and only
-series qualify for TVDB links. The TMDB check uses the same pagination and user
+series qualify for TVDB links. A malformed single-page response or an invalid TMDB
+id for an eligible result offers Retry. The TMDB check uses the same pagination and user
 as the first lookup, restricted to the matched type. Retry starts from the original
 provider id even after a Seerr or TMDB lookup error.
 
 ## Benchmark
 
-A release check: run it again when the lookup or its page size changes.
+These historical measurements predate requesting `SortName` and checking group
+boundaries. A miss now always includes an empty final request. A match on the
+last row of the catalog also requires that request when both sort keys are
+present. Earlier hits can finish on the matching page. Rerun before release
+to measure the updated payload, request counts and timings.
 
 Run on 2026-12-18 against a disposable stock Jellyfin 12.4.0 (portable Linux build,
 SQLite, loopback, one admin user) with a synthetic catalog: 20,000 movies and 3,000
 series, each with an IMDb id and the series with a TVDB id, read from NFO files with
 internet metadata off. The late title sorts last, so it is on the final page. Each line
-is the app's own `findLibraryItem` through the SDK: the first, cold run, then the median
+used the earlier `findLibraryItem` through the SDK: the first, cold run, then the median
 of three warm ones.
 
 | Case | Catalog read | Page size | Requests | Cold | Warm median |
@@ -126,8 +141,8 @@ of three warm ones.
 
 Time follows the number of requests more than the number of items: a page of 2,000 is
 about 640 KB and answers in about 0.3 s. 2,000 is the default; 5,000 is faster on this
-machine but sends about 1.6 MB a response to phones and TVs. A miss whose last page is
-full costs one more, empty, request.
+machine but sends about 1.6 MB a response to phones and TVs. The earlier scan only
+needed an empty request on a miss when the last data page was full.
 
 Cancellation: aborting 50 ms into a full-miss lookup rejected it with `CanceledError`
 53 ms after it started, with no further request.
@@ -137,7 +152,7 @@ request), and a phone or TV parsing the responses.
 
 ### Added cost of the Seerr fallback
 
-A Bun run with the SDK over an in-memory HTTP double used 20,000 movies and 3,000
+Before the pagination change, a Bun run with the SDK over an in-memory HTTP double used 20,000 movies and 3,000
 series with IMDb and TMDB ids and the default page size of 2,000. A full IMDb miss
 took 12 Jellyfin requests. A simulated Seerr movie match added one search and 11
 Jellyfin requests, including the empty final page. The median of five warm runs

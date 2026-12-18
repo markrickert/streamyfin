@@ -7,7 +7,7 @@
 // useAppRouter are the app's own. The session is the api and user atoms, as
 // JellyfinProvider sets them, and whether it finished restoring the stored one. Covers app/+native-intent.ts,
 // app/(auth)/(tabs)/(home,libraries,search,more,tv-favorites,tv-watchlists)/open/[...link].tsx
-// and app/(auth)/linked/[...link].tsx.
+// and app/(auth)/linked/open/[...link].tsx.
 // Load the shared double before Expo Router installs its animation stub.
 import "react-native-reanimated";
 import {
@@ -28,7 +28,7 @@ import { Text } from "react-native";
 import { useProtectedRoute } from "@/hooks/useProtectedRoute";
 import { makeApi } from "@/test-utils/jellyfinApi";
 import { QueryWrapper } from "@/test-utils/queryWrapper";
-import { makeSeerrApi } from "@/test-utils/seerr";
+import { makeSeerrApi, seerrSearchPage } from "@/test-utils/seerr";
 import { useProviderLinkOrigin } from "@/utils/providerLinks/linkRoute";
 import { dropProviderLink } from "@/utils/providerLinks/pendingLink";
 
@@ -57,7 +57,7 @@ const ResolverScreen = jest.requireActual(
   "@/app/(auth)/(tabs)/(home,libraries,search,more,tv-favorites,tv-watchlists)/open/[...link]",
 ).default;
 const RootResolverScreen = jest.requireActual(
-  "@/app/(auth)/linked/[...link]",
+  "@/app/(auth)/linked/open/[...link]",
 ).default;
 const nativeIntent = jest.requireActual("@/app/+native-intent");
 
@@ -173,7 +173,7 @@ const routes = {
   [`${SHARED}/persons/[personId]`]: screenOf("person page"),
   [`${SHARED}/open/[...link]`]: ResolverScreen,
   "(auth)/now-playing": screenOf("now playing"),
-  "(auth)/linked/[...link]": RootResolverScreen,
+  "(auth)/linked/open/[...link]": RootResolverScreen,
   "(auth)/linked/(home)/items/page": screenOf("linked item page"),
   "(auth)/linked/(home)/seerr/page": screenOf("seerr"),
   "(auth)/linked/(home)/series/[id]": screenOf("linked series page"),
@@ -238,14 +238,28 @@ const navigateTo = async (href: string) => {
   });
 };
 
+function serveItems(items: unknown[]) {
+  api.mock.onGet(ITEMS).reply((config) => [
+    200,
+    {
+      Items: items.slice(
+        Number(
+          new URL(
+            config.url ?? "",
+            "https://jellyfin.example",
+          ).searchParams.get("startIndex"),
+        ),
+      ),
+    },
+  ]);
+}
+
 beforeEach(() => {
   urlListeners.length = 0;
   launchUrl = null;
   mockClient = undefined;
   api = makeApi();
-  api.mock.onGet(ITEMS).reply(200, {
-    Items: [{ Id: "m-1", Type: "Movie", ProviderIds: { Imdb: "tt0133093" } }],
-  });
+  serveItems([MOVIE]);
   store = createStore();
   store.set(apiAtom, api as never);
   store.set(userAtom, USER as never);
@@ -354,15 +368,7 @@ describe("a link opened in the running app", () => {
   // then to the tab page under it.
   test("opens over a full-screen route, and Back returns to it", async () => {
     api.mock.reset();
-    api.mock.onGet(ITEMS).reply(200, {
-      Items: [
-        {
-          Id: "s-1",
-          Type: "Series",
-          ProviderIds: { Imdb: "tt0133093", Tvdb: "121361" },
-        },
-      ],
-    });
+    serveItems([SERIES]);
     await renderRouter({ ...routes }, { initialUrl: "/" });
     await navigateTo("/(auth)/(tabs)/(search)/persons/p-7");
     await act(async () => {
@@ -387,6 +393,19 @@ describe("a link opened in the running app", () => {
       "[personId]",
     ]);
   });
+
+  test.each(["seerr/settings", "items/page", "series/123"])(
+    "validates open/%s over a player",
+    async (path) => {
+      await renderRouter({ ...routes }, { initialUrl: "/" });
+      await navigateTo("/(auth)/now-playing");
+      await openLink(`streamyfin://open/${path}`);
+      expect(await screen.findByText("provider_links.invalid")).toBeTruthy();
+      expect(api.mock.history.get).toHaveLength(0);
+      await goBack();
+      expect(screen.getByText(/^now playing /)).toBeTruthy();
+    },
+  );
 
   test("says a bare streamyfin://open is not valid over TV settings", async () => {
     const app = await renderRouter({ ...routes }, { initialUrl: "/" });
@@ -554,7 +573,7 @@ describe("a link opened while signed out", () => {
 
   test("opens the newest of the links tapped before signing in", async () => {
     api.mock.reset();
-    api.mock.onGet(ITEMS).reply(200, { Items: [MOVIE, SERIES] });
+    serveItems([MOVIE, SERIES]);
     await launchWith(IMDB_LINK);
     expect(await screen.findByText(/^login/)).toBeTruthy();
     await openLink(TVDB_LINK);
@@ -568,16 +587,21 @@ describe("a link opened while signed out", () => {
     expect(screen).toHaveSegments(["(auth)", "(tabs)", "(home)"]);
   });
 
-  test("keeps the link it holds when a malformed one follows", async () => {
-    await launchWith(IMDB_LINK);
-    expect(await screen.findByText(/^login/)).toBeTruthy();
-    await openLink("streamyfin://open/imdb/nm0000206");
-    expect(await screen.findByText(/^login/)).toBeTruthy();
-
-    await signIn();
-
-    expect(await screen.findByText('item page {"id":"m-1"}')).toBeTruthy();
-  });
+  test.each([true, false])(
+    "reports malformed input after login (previous link %s)",
+    async (previous) => {
+      const invalid = "streamyfin://open/imdb/nm0000206";
+      await launchWith(previous ? IMDB_LINK : invalid);
+      expect(await screen.findByText(/^login/)).toBeTruthy();
+      if (previous) {
+        await openLink(invalid);
+        expect(await screen.findByText(/^login/)).toBeTruthy();
+      }
+      await signIn();
+      expect(await screen.findByText("provider_links.invalid")).toBeTruthy();
+      expect(api.mock.history.get).toHaveLength(0);
+    },
+  );
 
   test("signs in to Home when no link was opened", async () => {
     await renderRouter({ ...routes }, { initialUrl: "/login" });
@@ -649,13 +673,18 @@ describe("links opened one after the other", () => {
   test("opens the newer link, never the older lookup's late answer", async () => {
     const imdb = held();
     api.mock.reset();
-    api.mock
-      .onGet(ITEMS)
-      .reply((config) =>
-        String(config.url).includes("hasTvdbId")
-          ? [200, { Items: [SERIES] }]
-          : imdb.reply(),
-      );
+    api.mock.onGet(ITEMS).reply((config) =>
+      String(config.url).includes("hasTvdbId")
+        ? [
+            200,
+            {
+              Items: String(config.url).includes("startIndex=0")
+                ? [SERIES]
+                : [],
+            },
+          ]
+        : imdb.reply(),
+    );
     await renderRouter({ ...routes }, { initialUrl: "/" });
     await navigateTo("/(auth)/(tabs)/(search)/persons/p-7");
     await openLink(IMDB_LINK);
@@ -683,7 +712,7 @@ describe("links opened one after the other", () => {
     ]);
   });
 
-  test("opens the newer link when the older one's answer came first but was not shown", async () => {
+  test("a malformed link cancels the older lookup and Back skips it", async () => {
     const imdb = held();
     api.mock.reset();
     api.mock.onGet(ITEMS).reply(imdb.reply);
@@ -694,17 +723,12 @@ describe("links opened one after the other", () => {
 
     await openLink("streamyfin://open/imdb/nm0000206");
     expect(await screen.findByText("provider_links.invalid")).toBeTruthy();
-    // A malformed link is not a newer title: the lookup goes on, and its
-    // answer waits under the screen on top.
+    expect(api.mock.history.get[0].signal?.aborted).toBe(true);
     await act(async () => {
       imdb.answer([200, { Items: [MOVIE] }]);
     });
     expect(screen.getByText("provider_links.invalid")).toBeTruthy();
 
-    await goBack();
-    expect(
-      await screen.findByText('linked item page {"id":"m-1"}'),
-    ).toBeTruthy();
     await goBack();
     expect(screen).toHaveSegments(["(auth)", "(tabs)", "(tv-settings)"]);
   });
@@ -715,7 +739,7 @@ describe("a session change during a lookup", () => {
     ["another account", { Id: "user-2", ServerId: "server-1" }],
     ["another server", { Id: "user-1", ServerId: "server-2" }],
   ])(
-    "to %s cancels it over TV settings, and its late answer opens nothing",
+    "to %s and back stays cancelled even after a late answer",
     async (_case, next) => {
       const reply = held();
       api.mock.reset();
@@ -728,6 +752,8 @@ describe("a session change during a lookup", () => {
       await waitForRequests(1);
 
       await signIn(next, nextApi);
+      await signIn();
+      expect(api.mock.history.get).toHaveLength(1);
       expect(api.mock.history.get[0].signal?.aborted).toBe(true);
       await act(async () => {
         reply.answer([200, { Items: [MOVIE] }]);
@@ -739,6 +765,10 @@ describe("a session change during a lookup", () => {
       expect(screen.queryByText(/^linked item page/)).toBeNull();
       expect(nextApi.mock.history.get).toHaveLength(0);
 
+      api.mock.resetHandlers();
+      serveItems([MOVIE]);
+      await fireEvent.press(screen.getByText("provider_links.retry"));
+      expect(await screen.findByText(/^linked item page/)).toBeTruthy();
       await goBack();
       expect(screen).toHaveSegments(["(auth)", "(tabs)", "(tv-settings)"]);
     },
@@ -750,7 +780,7 @@ describe("Back from Seerr detail", () => {
     api.mock.reset();
     api.mock.onGet(ITEMS).reply(200, { Items: [] });
     mockClient = makeSeerrApi(() => ({
-      data: { results: [{ id: 1396, mediaType: "tv" }] },
+      data: seerrSearchPage([{ id: 1396, mediaType: "tv" }]),
     }));
   });
   test("returns Home on cold launch", async () => {
@@ -801,14 +831,12 @@ describe("Seerr choices", () => {
     api.mock.onGet(ITEMS).reply(200, { Items: [] });
     const movie = { id: 603, mediaType: "movie", title: "The Matrix" };
     mockClient = makeSeerrApi(() => ({
-      data: {
-        results: [
-          movie,
-          movie,
-          { id: 1396, mediaType: "tv", name: "Breaking Bad" },
-          { id: 9, mediaType: "person", name: "Actor" },
-        ],
-      },
+      data: seerrSearchPage([
+        movie,
+        movie,
+        { id: 1396, mediaType: "tv", name: "Breaking Bad" },
+        { id: 9, mediaType: "person", name: "Actor" },
+      ]),
     }));
   });
 

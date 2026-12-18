@@ -99,13 +99,13 @@ describe("redirectSystemPath", () => {
           path: "streamyfin://open/imdb/tt0133093",
           initial: false,
         }),
-      ).toBe("/linked/imdb/tt0133093");
+      ).toBe("/linked/open/imdb/tt0133093");
       expect(
         redirectSystemPath({ path: "streamyfin://open", initial: false }),
-      ).toBe("/linked/invalid");
+      ).toBe("/linked/open/invalid");
       expect(
         redirectSystemPath({ path: "/open/tvdb/121361", initial: false }),
-      ).toBe("/linked/tvdb/121361");
+      ).toBe("/linked/open/tvdb/121361");
     });
 
     test.each([

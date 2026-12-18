@@ -8,6 +8,7 @@ describe("parseProviderLink", () => {
     // IMDb ids grew an eighth digit in 2017.
     [["imdb", "tt10872600"], { provider: "imdb", id: "tt10872600" }],
     [["tvdb", "121361"], { provider: "tvdb", id: "121361" }],
+    [["tvdb", "0121361"], { provider: "tvdb", id: "121361" }],
     [["tvdb", "1"], { provider: "tvdb", id: "1" }],
   ])("reads %j", (segments, expected) => {
     expect(parseProviderLink(segments)).toEqual(expected);
@@ -36,7 +37,7 @@ describe("parseProviderLink", () => {
     [["imdb", "nm0000206"]],
     [["imdb", "tt0133093", "extra"]],
     [["tvdb", "0"]],
-    [["tvdb", "0121361"]],
+    [["tvdb", "000"]],
     [["tvdb", "-5"]],
     [["tvdb", "12.5"]],
     [["tvdb", "tt0133093"]],

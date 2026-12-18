@@ -82,7 +82,7 @@ export const nestedTabPageScreenOptions: Record<string, ICommonScreenOptions> =
 export const rootLinkScreenOptions: Record<string, ICommonScreenOptions> =
   Object.fromEntries(
     [
-      "(auth)/linked/[...link]",
+      "(auth)/linked/open/[...link]",
       "(auth)/linked/(home)/items/page",
       "(auth)/linked/(home)/seerr/page",
       "(auth)/linked/(home)/seerr/settings",

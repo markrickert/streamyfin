@@ -1,25 +1,25 @@
 // Which provider-ID link is in charge (docs/provider-links.md): the one held
 // through the sign-in a signed-out link sent the user to, and the newest
 // resolver, ahead of every older one still looking.
-import { ROOT_LINK_ROUTE } from "./linkRoute";
+import { ROOT_RESOLVER } from "./linkRoute";
 import { parseProviderLink } from "./parse";
 
 // The resolver's path, in either place it opens: the shared group's
-// `/open/...`, or the root `/linked/...`.
-const RESOLVER_PATH = new RegExp(`^/(?:open|${ROOT_LINK_ROUTE})/(.+)$`, "i");
+// `/open/...`, or the root `/linked/open/...`.
+const RESOLVER_PATH = new RegExp(`^/(?:open|${ROOT_RESOLVER})/(.+)$`, "i");
 
 let held: string | null = null;
 
 /**
  * Holds the link the resolver at `pathname` shows, for the sign-in the auth
- * guard is sending the user to: the newest one held wins. A malformed link,
- * or any other path, leaves the one held as it is.
+ * guard is sending the user to: the newest one held wins. Other routes leave it alone.
  */
 export const holdProviderLink = (pathname: string) => {
   const match = RESOLVER_PATH.exec(pathname);
-  const link = match ? parseProviderLink(match[1].split("/")) : null;
-  if (!link) return;
-  held = `/(auth)/(tabs)/(home)/open/${link.provider}/${link.id}`;
+  if (!match) return;
+  const link = parseProviderLink(match[1].split("/"));
+  const target = link ? `${link.provider}/${link.id}` : "invalid";
+  held = `/(auth)/(tabs)/(home)/open/${target}`;
 };
 
 /** The resolver path of the link held, once: taking it drops it. */

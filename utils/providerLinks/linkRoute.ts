@@ -21,7 +21,9 @@ const BARE_PROVIDER_LINK = /^(?:streamyfin:\/\/\/?|\/)?open\/?(?=$|[?#])(.*)$/i;
 const PROVIDER_LINK = /^(?:streamyfin:\/\/\/?|\/)?open\/(.+)$/i;
 
 /** The root route a link opens over the whole app at, the resolver's path. */
-export const ROOT_LINK_ROUTE = "linked";
+const ROOT_LINK_ROUTE = "linked";
+// Keep untrusted link segments away from the sibling detail and settings pages.
+export const ROOT_RESOLVER = `${ROOT_LINK_ROUTE}/open`;
 /**
  * The group the root title pages sit in. The title pages build their onward
  * links from the tab group at segment 2 (`/(auth)/(tabs)/${segments[2]}/…`),
@@ -83,9 +85,9 @@ const opensOverTheApp = (segments: readonly string[]): boolean => {
 export const rootProviderLinkPath = (path: string): string | null => {
   if (!opensOverTheApp(origin)) return null;
   const bare = BARE_PROVIDER_LINK.exec(path);
-  if (bare) return `/${ROOT_LINK_ROUTE}/invalid${bare[1]}`;
+  if (bare) return `/${ROOT_RESOLVER}/invalid${bare[1]}`;
   const link = PROVIDER_LINK.exec(path);
-  return link ? `/${ROOT_LINK_ROUTE}/${link[1]}` : null;
+  return link ? `/${ROOT_RESOLVER}/${link[1]}` : null;
 };
 
 /**

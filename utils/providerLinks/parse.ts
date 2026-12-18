@@ -7,9 +7,9 @@ export type ProviderLink = { provider: LinkProvider; id: string };
 // since; the room above that is for the ids still to come. Names (`nm`) and
 // other kinds are not titles and are refused.
 const IMDB_TITLE_ID = /^tt\d{7,10}$/;
-// A TVDB series id: a positive integer, written without leading zeros, and
+// A TVDB series id: a positive integer, up to ten digits including padding,
 // within what the server stores.
-const TVDB_SERIES_ID = /^[1-9]\d{0,9}$/;
+const TVDB_SERIES_ID = /^\d{1,10}$/;
 
 /**
  * The provider and id a `streamyfin://open/...` link carries, or null when
@@ -27,7 +27,8 @@ export function parseProviderLink(
     return { provider, id: rawId };
   }
   if (provider === "tvdb" && TVDB_SERIES_ID.test(rawId)) {
-    return { provider, id: rawId };
+    const id = rawId.replace(/^0+/, "");
+    return id ? { provider, id } : null;
   }
   return null;
 }

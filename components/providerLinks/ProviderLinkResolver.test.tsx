@@ -14,7 +14,11 @@ import type { SeerrApi } from "@/hooks/useSeerr";
 import { makeApi } from "@/test-utils/jellyfinApi";
 import { QueryWrapper } from "@/test-utils/queryWrapper";
 import { stubReactNative } from "@/test-utils/reactNative";
-import { makeSeerrApi, type SeerrReply } from "@/test-utils/seerr";
+import {
+  makeSeerrApi,
+  type SeerrReply,
+  seerrSearchPage,
+} from "@/test-utils/seerr";
 import { appRouter } from "@/test-utils/stubModules";
 import { ProviderLinkResolver } from "./ProviderLinkResolver";
 
@@ -170,7 +174,7 @@ describe("a link to a title in the library", () => {
       series("s-1", { Tvdb: "1" }),
       series("s-2", { Tvdb: "2" }),
       series("s-3", { Tvdb: "3" }),
-      series("s-4", { Tvdb: "121361" }),
+      series("s-4", { Tvdb: "00121361" }),
     ]);
 
     await renderResolver(["tvdb", "121361"]);
@@ -187,13 +191,14 @@ describe("a link to a title in the library", () => {
     await renderResolver(["tvdb", "121361"]);
 
     await waitFor(() => expect(appRouter.replace).toHaveBeenCalled());
-    expect(Object.fromEntries(queryOf(api.mock.history.get[0]))).toEqual(
+    const query = queryOf(api.mock.history.get[0]);
+    expect(query.getAll("fields")).toEqual(["ProviderIds", "SortName"]);
+    expect(Object.fromEntries(query)).toEqual(
       expect.objectContaining({
         userId: "user-1",
         recursive: "true",
         includeItemTypes: "Series",
         hasTvdbId: "true",
-        fields: "ProviderIds",
         enableImages: "false",
         enableUserData: "false",
       }),
@@ -243,7 +248,7 @@ describe("a link to a title the user cannot see", () => {
     expect(
       await screen.findByText("provider_links.seerr_not_set_up"),
     ).toBeTruthy();
-    expect(api.mock.history.get).toHaveLength(2);
+    expect(api.mock.history.get).toHaveLength(3);
     expect(appRouter.replace).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByText("provider_links.seerr_settings"));
     expect(appRouter.replace).toHaveBeenCalledWith(`${HOME}/seerr/settings`);
@@ -472,13 +477,18 @@ describe("a session change during a lookup", () => {
 describe("a newer link", () => {
   test("ends the lookup of an older one, whose late answer opens nothing", async () => {
     const imdb = held();
-    api.mock
-      .onGet(ITEMS)
-      .reply((config) =>
-        pageOf(config).types.includes("Movie")
-          ? imdb.reply()
-          : [200, { Items: [series("s-1", { Tvdb: "121361" })] }],
-      );
+    api.mock.onGet(ITEMS).reply((config) =>
+      pageOf(config).types.includes("Movie")
+        ? imdb.reply()
+        : [
+            200,
+            {
+              Items: pageOf(config).startIndex
+                ? []
+                : [series("s-1", { Tvdb: "121361" })],
+            },
+          ],
+    );
     const store = sessionStore();
     await renderResolver(["imdb", "tt0133093"], store);
     await waitFor(() => expect(api.mock.history.get).toHaveLength(1));
@@ -495,7 +505,7 @@ describe("a newer link", () => {
     expect(appRouter.replace.mock.calls).toEqual([[`${HOME}/series/s-1`]]);
   });
 
-  test("leaves an older lookup alone when it is malformed", async () => {
+  test("cancels an older lookup even when malformed", async () => {
     serveCatalog([movie("m-1", "tt0133093")]);
     const store = sessionStore();
     const reply = held();
@@ -509,12 +519,8 @@ describe("a newer link", () => {
       reply.answer([200, { Items: [movie("m-1", "tt0133093")] }]);
     });
 
-    await waitFor(() =>
-      expect(appRouter.replace).toHaveBeenCalledWith(
-        `${HOME}/items/page?id=m-1`,
-      ),
-    );
-    expect(api.mock.history.get[0].signal?.aborted).toBe(false);
+    expect(appRouter.replace).not.toHaveBeenCalled();
+    expect(api.mock.history.get[0].signal?.aborted).toBe(true);
   });
 });
 const matrix = { id: 603, mediaType: "movie", title: "The Matrix" };
@@ -530,7 +536,9 @@ test("opens the accessible TMDB match after a TVDB miss", async () => {
     series("wrong", { Tmdb: "13960" }),
     series("right", { Tmdb: "1396" }),
   ]);
-  const requests = configureSeerr(() => ({ data: { results: [show, show] } }));
+  const requests = configureSeerr(() => ({
+    data: seerrSearchPage([show, show]),
+  }));
   await renderResolver(["tvdb", "81189"]);
   await waitFor(() =>
     expect(appRouter.replace).toHaveBeenCalledWith(`${HOME}/series/right`),
@@ -549,7 +557,7 @@ test("opens only Seerr movie detail when the movie is hidden and a series shares
     series("wrong", { Tmdb: "603" }),
   ]);
   const requests = configureSeerr(() => ({
-    data: { results: [{ ...matrix, autoRequest: "true" }] },
+    data: seerrSearchPage([{ ...matrix, autoRequest: "true" }]),
   }));
   await renderResolver(["imdb", "tt0133093"]);
   await waitFor(() =>
@@ -572,11 +580,11 @@ test("opens only Seerr movie detail when the movie is hidden and a series shares
 
 test.each([
   [[], "provider_links.not_found"],
-  [[{ id: 0, mediaType: "movie" }], "provider_links.not_found"],
+
   [[matrix, show], "provider_links.multiple_matches"],
 ] as const)("does not choose a title from %j", async (results, message) => {
   serveCatalog([]);
-  configureSeerr(() => ({ data: { results } }));
+  configureSeerr(() => ({ data: seerrSearchPage(results) }));
   await renderResolver(["imdb", "tt0133093"]);
   expect(await screen.findByText(message)).toBeTruthy();
   expect(api.mock.history.get).toHaveLength(1);
@@ -596,7 +604,7 @@ test.each(["Seerr", "TMDB check", "incomplete library page"])(
     const requests = configureSeerr(() =>
       failing && stage === "Seerr"
         ? { status: 503 }
-        : { data: { results: [matrix] } },
+        : { data: seerrSearchPage([matrix]) },
     );
     await renderResolver(["imdb", "tt0133093"]);
     expect(
@@ -636,7 +644,7 @@ test.each(["Seerr", "TMDB check"])(
         signal = request.signal;
         await slow.reply();
       }
-      return { data: { results: [matrix] } };
+      return { data: seerrSearchPage([matrix]) };
     });
     await renderResolver(["imdb", "tt0133093"]);
     await waitFor(() => expect(signal).toBeDefined());
@@ -649,9 +657,25 @@ test.each(["Seerr", "TMDB check"])(
     expect(screen.queryByText("provider_links.retry")).toBeNull();
   },
 );
-test("an incomplete Seerr response offers Retry instead of reporting no match", async () => {
+test.each([
+  {},
+  { results: [] },
+  { page: 1, totalPages: 1, totalResults: 1, results: [{}] },
+  {
+    page: 1,
+    totalPages: 1,
+    totalResults: 1,
+    results: [{ id: 0, mediaType: "movie" }],
+  },
+  {
+    page: 1,
+    totalPages: 1,
+    totalResults: 2,
+    results: [matrix, { ...show, id: "1" }],
+  },
+])("offers Retry for malformed Seerr data %j", async (data) => {
   serveCatalog([]);
-  configureSeerr(() => ({ data: {} }));
+  configureSeerr(() => ({ data }));
   await renderResolver(["imdb", "tt0133093"]);
   expect(await screen.findByText("provider_links.seerr_failed")).toBeTruthy();
   expect(screen.getByText("provider_links.retry")).toBeTruthy();
@@ -660,14 +684,12 @@ test("an incomplete Seerr response offers Retry instead of reporting no match", 
 test("shows distinct choices after a miss without another library scan", async () => {
   serveCatalog([]);
   configureSeerr(() => ({
-    data: {
-      results: [
-        matrix,
-        matrix,
-        { ...show, id: matrix.id },
-        { id: 42, mediaType: "person", name: "Keanu Reeves" },
-      ],
-    },
+    data: seerrSearchPage([
+      matrix,
+      matrix,
+      { ...show, id: matrix.id },
+      { id: 42, mediaType: "person", name: "Keanu Reeves" },
+    ]),
   }));
   await renderResolver(["imdb", "tt0133093"]);
   expect(await screen.findAllByText("The Matrix")).toHaveLength(1);
@@ -682,9 +704,11 @@ test("TV choices focus the first series and open the selected series", async () 
   try {
     serveCatalog([]);
     configureSeerr(() => ({
-      data: {
-        results: [show, show, { ...show, id: 60059, name: "Better Call Saul" }],
-      },
+      data: seerrSearchPage([
+        show,
+        show,
+        { ...show, id: 60059, name: "Better Call Saul" },
+      ]),
     }));
     await renderResolver(["tvdb", "81189"]);
     // The focusable poster and its caption are siblings on TV.

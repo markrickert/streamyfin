@@ -1,4 +1,8 @@
-import { makeSeerrApi, type SeerrReply } from "@/test-utils/seerr";
+import {
+  makeSeerrApi,
+  type SeerrReply,
+  seerrSearchPage,
+} from "@/test-utils/seerr";
 import { findSeerrTitles } from "./findSeerrTitles";
 
 const MOVIE = { id: 603, mediaType: "movie", title: "The Matrix" };
@@ -9,7 +13,7 @@ const answering = (results: unknown[], asked: string[] = []): SeerrReply => {
   return ({ url }) => {
     asked.push(url ?? "");
     return url?.startsWith("/api/v1/search?")
-      ? { data: { page: 1, totalPages: 1, totalResults: 1, results } }
+      ? { data: seerrSearchPage(results) }
       : undefined;
   };
 };

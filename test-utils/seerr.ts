@@ -29,6 +29,14 @@ export const SEERR_USER = {
   settings: { discoverRegion: "US", locale: "en" },
 } as unknown as SeerrUser;
 
+/** Provider searches return one page, including for an empty result. */
+export const seerrSearchPage = (results: readonly unknown[]) => ({
+  page: 1,
+  totalPages: 1,
+  totalResults: results.length,
+  results,
+});
+
 type SeerrAnswer = { status?: number; data?: unknown } | undefined;
 
 /**
