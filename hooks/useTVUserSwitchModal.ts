@@ -6,6 +6,7 @@ import type {
   SavedServerAccount,
 } from "@/utils/secureCredentials";
 import { store } from "@/utils/store";
+import { armPressedOpener } from "@/utils/tvModalOpener";
 
 interface UseTVUserSwitchModalOptions {
   onAccountSelect: (account: SavedServerAccount) => void;
@@ -32,7 +33,7 @@ export function useTVUserSwitchModal() {
         currentUserId,
         onAccountSelect: options.onAccountSelect,
       });
-
+      armPressedOpener();
       router.push("/(auth)/tv-user-switch-modal");
     },
     [router],
