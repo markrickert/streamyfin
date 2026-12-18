@@ -24,9 +24,10 @@ import type {
 interface Props extends ViewProps {
   item?: MovieResult | TvResult | MovieDetails | TvDetails | PersonCreditCast;
   horizontal?: boolean;
+  onPress?: () => void;
 }
 
-const SeerrPoster: React.FC<Props> = ({ item, horizontal }) => {
+const SeerrPoster: React.FC<Props> = ({ item, horizontal, onPress }) => {
   const { seerrApi, getTitle, getYear, getMediaType } = useSeerr();
   const loadingOpacity = useSharedValue(1);
   const imageOpacity = useSharedValue(0);
@@ -61,6 +62,7 @@ const SeerrPoster: React.FC<Props> = ({ item, horizontal }) => {
 
   return (
     <TouchableSeerrRouter
+      onPress={onPress}
       result={item}
       mediaTitle={title}
       releaseYear={releaseYear}

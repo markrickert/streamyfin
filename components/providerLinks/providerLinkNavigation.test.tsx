@@ -8,6 +8,8 @@
 // JellyfinProvider sets them, and whether it finished restoring the stored one. Covers app/+native-intent.ts,
 // app/(auth)/(tabs)/(home,libraries,search,more,tv-favorites,tv-watchlists)/open/[...link].tsx
 // and app/(auth)/linked/[...link].tsx.
+// Load the shared double before Expo Router installs its animation stub.
+import "react-native-reanimated";
 import {
   router,
   Stack,
@@ -25,6 +27,7 @@ import { atom, createStore, Provider, useAtomValue } from "jotai";
 import { Text } from "react-native";
 import { useProtectedRoute } from "@/hooks/useProtectedRoute";
 import { makeApi } from "@/test-utils/jellyfinApi";
+import { QueryWrapper } from "@/test-utils/queryWrapper";
 import { makeSeerrApi } from "@/test-utils/seerr";
 import { useProviderLinkOrigin } from "@/utils/providerLinks/linkRoute";
 import { dropProviderLink } from "@/utils/providerLinks/pendingLink";
@@ -32,6 +35,10 @@ import { dropProviderLink } from "@/utils/providerLinks/pendingLink";
 // The unit config maps expo-router to a stub with no navigators; this spec
 // renders real ones.
 jest.mock("expo-router", () => jest.requireActual("expo-router/build/index"));
+jest.mock(
+  "react-native-reanimated",
+  () => jest.requireActual("@/test-utils/reanimated").reanimatedModule,
+);
 jest.mock("@/providers/JellyfinProvider", () =>
   jest.requireActual("@/test-utils/jellyfinProvider").makeJellyfinAtomsModule(),
 );
@@ -104,9 +111,11 @@ const AuthGuard = () => {
 };
 const RootLayout = () => (
   <Provider store={store}>
-    <RouteTracker />
-    <AuthGuard />
-    <Stack screenOptions={{ headerShown: false }} />
+    <QueryWrapper>
+      <RouteTracker />
+      <AuthGuard />
+      <Stack screenOptions={{ headerShown: false }} />
+    </QueryWrapper>
   </Provider>
 );
 const TAB_GROUPS = [
@@ -785,3 +794,73 @@ test.each(["/(auth)/(tabs)/(search)", "/(auth)/(tabs)/(tv-settings)"])(
     expect(screen).toHaveSegments(href.split("/").slice(1));
   },
 );
+
+describe("Seerr choices", () => {
+  beforeEach(() => {
+    api.mock.reset();
+    api.mock.onGet(ITEMS).reply(200, { Items: [] });
+    const movie = { id: 603, mediaType: "movie", title: "The Matrix" };
+    mockClient = makeSeerrApi(() => ({
+      data: {
+        results: [
+          movie,
+          movie,
+          { id: 1396, mediaType: "tv", name: "Breaking Bad" },
+          { id: 9, mediaType: "person", name: "Actor" },
+        ],
+      },
+    }));
+  });
+
+  test.each([
+    [null, "(tabs)/(home)", "The Matrix", "603", "movie"],
+    [
+      "/(auth)/(tabs)/(search)/persons/p-7",
+      "(tabs)/(search)",
+      "Breaking Bad",
+      "1396",
+      "tv",
+    ],
+    ["/(auth)/now-playing", "linked/(home)", "The Matrix", "603", "movie"],
+  ] as const)(
+    "opens the chosen title over %s and skips the chooser on Back",
+    async (href, stack, title, id, mediaType) => {
+      if (href) {
+        await renderRouter({ ...routes }, { initialUrl: "/" });
+        await navigateTo(href);
+        await openLink(IMDB_LINK);
+      } else {
+        await launchWith(IMDB_LINK);
+      }
+      await fireEvent.press(await screen.findByText(title));
+      expect(
+        await screen.findByText(
+          `seerr {"id":"${id}","mediaType":"${mediaType}"}`,
+        ),
+      ).toBeTruthy();
+      expect(screen).toHaveSegments([
+        "(auth)",
+        ...stack.split("/"),
+        "seerr",
+        "page",
+      ]);
+      await goBack();
+      expect(
+        screen.getByText(
+          !href
+            ? /^home /
+            : href.endsWith("now-playing")
+              ? /^now playing /
+              : /^person page .*p-7/,
+        ),
+      ).toBeTruthy();
+    },
+  );
+
+  test("can leave without opening a title", async () => {
+    await launchWith(IMDB_LINK);
+    await screen.findByText("Breaking Bad");
+    await goBack();
+    expect(screen.getByText(/^home /)).toBeTruthy();
+  });
+});

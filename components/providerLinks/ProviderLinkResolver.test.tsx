@@ -12,6 +12,8 @@ import { createStore, Provider } from "jotai";
 import { PROVIDER_LINK_LOOKUP_REQUEST_TIMEOUT } from "@/constants/ProviderLinks";
 import type { SeerrApi } from "@/hooks/useSeerr";
 import { makeApi } from "@/test-utils/jellyfinApi";
+import { QueryWrapper } from "@/test-utils/queryWrapper";
+import { stubReactNative } from "@/test-utils/reactNative";
 import { makeSeerrApi, type SeerrReply } from "@/test-utils/seerr";
 import { appRouter } from "@/test-utils/stubModules";
 import { ProviderLinkResolver } from "./ProviderLinkResolver";
@@ -19,6 +21,10 @@ import { ProviderLinkResolver } from "./ProviderLinkResolver";
 jest.mock(
   "@/hooks/useAppRouter",
   () => jest.requireActual("@/test-utils/stubModules").appRouterModule,
+);
+jest.mock(
+  "react-native-reanimated",
+  () => jest.requireActual("@/test-utils/reanimated").reanimatedModule,
 );
 jest.mock("@/providers/JellyfinProvider", () =>
   jest.requireActual("@/test-utils/jellyfinProvider").makeJellyfinAtomsModule(),
@@ -113,7 +119,9 @@ const renderResolver = async (
 ) =>
   render(
     <Provider store={store}>
-      <ProviderLinkResolver link={link} pageSize={2} />
+      <QueryWrapper>
+        <ProviderLinkResolver link={link} pageSize={2} />
+      </QueryWrapper>
     </Provider>,
   );
 
@@ -647,4 +655,54 @@ test("an incomplete Seerr response offers Retry instead of reporting no match", 
   await renderResolver(["imdb", "tt0133093"]);
   expect(await screen.findByText("provider_links.seerr_failed")).toBeTruthy();
   expect(screen.getByText("provider_links.retry")).toBeTruthy();
+});
+
+test("shows distinct choices after a miss without another library scan", async () => {
+  serveCatalog([]);
+  configureSeerr(() => ({
+    data: {
+      results: [
+        matrix,
+        matrix,
+        { ...show, id: matrix.id },
+        { id: 42, mediaType: "person", name: "Keanu Reeves" },
+      ],
+    },
+  }));
+  await renderResolver(["imdb", "tt0133093"]);
+  expect(await screen.findAllByText("The Matrix")).toHaveLength(1);
+  expect(screen.getByText("Breaking Bad")).toBeTruthy();
+  expect(screen.queryByText("Keanu Reeves")).toBeNull();
+  expect(api.mock.history.get).toHaveLength(1);
+  expect(appRouter.replace).not.toHaveBeenCalled();
+});
+
+test("TV choices focus the first series and open the selected series", async () => {
+  stubReactNative({ isTV: true });
+  try {
+    serveCatalog([]);
+    configureSeerr(() => ({
+      data: {
+        results: [show, show, { ...show, id: 60059, name: "Better Call Saul" }],
+      },
+    }));
+    await renderResolver(["tvdb", "81189"]);
+    // The focusable poster and its caption are siblings on TV.
+    const poster = async (title: string) => {
+      const caption = await screen.findByText(title);
+      return caption.parent?.parent?.children[0] as typeof caption;
+    };
+    expect(await poster("Breaking Bad")).toHaveProp(
+      "hasTVPreferredFocus",
+      true,
+    );
+    await fireEvent.press(await poster("Better Call Saul"));
+    await waitFor(() =>
+      expect(appRouter.replace).toHaveBeenCalledWith(
+        `${HOME}/seerr/page?id=60059&mediaType=tv`,
+      ),
+    );
+  } finally {
+    stubReactNative();
+  }
 });

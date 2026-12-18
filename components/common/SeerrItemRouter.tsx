@@ -29,10 +29,18 @@ export const TouchableSeerrRouter: React.FC<PropsWithChildren<Props>> = ({
   posterSrc,
   mediaType,
   children,
+  onPress,
   ...props
 }) => {
   const router = useRouter();
   const segments = useSegments();
+
+  if (onPress)
+    return (
+      <TouchableOpacity onPress={onPress} {...props}>
+        {children}
+      </TouchableOpacity>
+    );
 
   const from = seerrTabGroup(segments as string[]);
   if (!from) return null;

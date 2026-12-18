@@ -100,7 +100,7 @@ interface TVSeerrMovieSectionProps {
   onItemPress: (item: MovieResult) => void;
 }
 
-const TVSeerrMovieSection: React.FC<TVSeerrMovieSectionProps> = ({
+export const TVSeerrMovieSection: React.FC<TVSeerrMovieSectionProps> = ({
   title,
   items,
   isFirstSection = false,
@@ -153,7 +153,7 @@ interface TVSeerrTvSectionProps {
   onItemPress: (item: TvResult) => void;
 }
 
-const TVSeerrTvSection: React.FC<TVSeerrTvSectionProps> = ({
+export const TVSeerrTvSection: React.FC<TVSeerrTvSectionProps> = ({
   title,
   items,
   isFirstSection = false,

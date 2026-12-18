@@ -52,8 +52,10 @@ screen showing at that moment.
   libraries, two versions), the same one opens on every tap.
 - **After a library miss**, Streamyfin searches the configured Seerr server for
   `imdb:<id>` or `tvdb:<id>`. If Seerr is unconfigured, the link offers Seerr settings.
-  An empty search shows a title-not-found message. Multiple distinct matches show a
-  message and leave the choice open.
+  An empty search shows a title-not-found message. Multiple distinct matches appear as
+  Seerr search results. Choose a title to open its Seerr detail page, or cancel to
+  leave without opening one. Back from either screen returns to the previous screen
+  or to Home on a cold launch.
 - **One Seerr match** prompts a second library lookup for the exact TMDB id and
   media type. An accessible match opens in Jellyfin. Otherwise, after the last page
   succeeds, the existing Seerr detail page shows availability and the actions the

@@ -14,16 +14,26 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Platform, View } from "react-native";
+import { ActivityIndicator, Platform, ScrollView, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "@/components/Button";
 import { Text } from "@/components/common/Text";
+import SeerrPoster from "@/components/posters/SeerrPoster";
+import { SearchItemWrapper } from "@/components/search/SearchItemWrapper";
+import {
+  TVSeerrMovieSection,
+  TVSeerrTvSection,
+} from "@/components/search/TVSeerrSearchResults";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import useRouter from "@/hooks/useAppRouter";
 import { useSeerrSession } from "@/hooks/useSeerr";
 import { apiAtom, userAtom } from "@/providers/JellyfinProvider";
 import { accountKeyFor } from "@/utils/audiobooks/storage";
 import { findLibraryItem } from "@/utils/providerLinks/findLibraryItem";
-import { findSeerrTitles } from "@/utils/providerLinks/findSeerrTitles";
+import {
+  findSeerrTitles,
+  type SeerrTitle,
+} from "@/utils/providerLinks/findSeerrTitles";
 import {
   isRootLinkRoute,
   linkTabGroupOf,
@@ -39,10 +49,13 @@ import { getTopShelfItemPath } from "@/utils/tvDiscovery/itemPath";
 
 const HOME = "/(auth)/(tabs)/(home)";
 
+const seerrPage = (title: SeerrTitle) =>
+  `${HOME}/seerr/page?id=${title.id}&mediaType=${title.mediaType}`;
+
 type Status =
   | "looking"
   | "not_found"
-  | "multiple_matches"
+  | { choices: SeerrTitle[]; account: string }
   | "setup"
   | "seerr_failed"
   | "failed"
@@ -139,7 +152,7 @@ export function ProviderLinkResolver({
         if (signal.aborted) return;
         if (!titles) return setStatus("seerr_failed");
         if (!titles.length) return setStatus("not_found");
-        if (titles.length > 1) return setStatus("multiple_matches");
+        if (titles.length > 1) return setStatus({ choices: titles, account });
         const title = titles[0];
         const tmdb = {
           provider: "tmdb" as const,
@@ -150,7 +163,7 @@ export function ProviderLinkResolver({
         if (signal.aborted) return;
         if (result.kind === "miss") {
           return setFound({
-            page: `${HOME}/seerr/page?id=${tmdb.id}&mediaType=${tmdb.mediaType}`,
+            page: seerrPage(title),
             account,
           });
         }
@@ -238,15 +251,20 @@ export function ProviderLinkResolver({
       </Message>
     );
   }
-  if (status === "not_found" || status === "multiple_matches") {
+  if (typeof status === "object" && status.account === account && !superseded) {
     return (
-      <Message
-        title={
-          status === "not_found"
-            ? t("provider_links.not_found")
-            : t("provider_links.multiple_matches")
+      <TitleChoices
+        titles={status.choices}
+        onSelect={(title) =>
+          setFound({ page: seerrPage(title), account: status.account })
         }
-      >
+        onCancel={leave}
+      />
+    );
+  }
+  if (status === "not_found") {
+    return (
+      <Message title={t("provider_links.not_found")}>
         <Action label={t("provider_links.go_home")} onPress={goHome} primary />
       </Message>
     );
@@ -345,5 +363,68 @@ function Action({
     >
       {label}
     </Button>
+  );
+}
+
+function TitleChoices({
+  titles,
+  onSelect,
+  onCancel,
+}: {
+  titles: SeerrTitle[];
+  onSelect: (title: SeerrTitle) => void;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation();
+  const typography = useScaledTVTypography();
+  const movies = titles.filter((title) => title.mediaType === "movie");
+  const series = titles.filter((title) => title.mediaType === "tv");
+  const renderPoster = (item: SeerrTitle) => (
+    <SeerrPoster item={item} onPress={() => onSelect(item)} />
+  );
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: "black" }}>
+      <ScrollView contentContainerStyle={{ paddingVertical: 24, gap: 16 }}>
+        <Text
+          accessibilityRole='header'
+          style={Platform.isTV ? { fontSize: typography.title } : undefined}
+          className='px-4 text-center font-semibold text-lg'
+        >
+          {t("provider_links.multiple_matches")}
+        </Text>
+        {Platform.isTV ? (
+          <>
+            <TVSeerrMovieSection
+              title={t("search.request_movies")}
+              items={movies}
+              isFirstSection
+              onItemPress={onSelect}
+            />
+            <TVSeerrTvSection
+              title={t("search.request_series")}
+              items={series}
+              isFirstSection={!movies.length}
+              onItemPress={onSelect}
+            />
+          </>
+        ) : (
+          <>
+            <SearchItemWrapper
+              header={t("search.request_movies")}
+              items={movies}
+              renderItem={renderPoster}
+            />
+            <SearchItemWrapper
+              header={t("search.request_series")}
+              items={series}
+              renderItem={renderPoster}
+            />
+          </>
+        )}
+        <View style={{ alignSelf: "center" }}>
+          <Action label={t("common.cancel")} onPress={onCancel} />
+        </View>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
