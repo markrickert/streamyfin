@@ -113,50 +113,43 @@ provider id even after a Seerr or TMDB lookup error.
 
 ## Benchmark
 
-These historical measurements predate requesting `SortName` and checking group
-boundaries. A miss now always includes an empty final request. A match on the
-last row of the catalog also requires that request when both sort keys are
-present. Earlier hits can finish on the matching page. Rerun before release
-to measure the updated payload, request counts and timings.
+On 2026-12-18, we ran `findLibraryItem` at `2c5e0a210` with Bun 1.4.5 and
+`@jellyfin/sdk` 1.0.2 against stock Jellyfin 12.4.0 (Linux, SQLite, loopback).
+One admin could see all 20,000 movies and 3,000 series in a disposable copy of
+the synthetic NFO catalog. Every title had an IMDb id and every series had a
+TVDB id. No title had a TMDB id.
 
-Run on 2026-12-18 against a disposable stock Jellyfin 12.4.0 (portable Linux build,
-SQLite, loopback, one admin user) with a synthetic catalog: 20,000 movies and 3,000
-series, each with an IMDb id and the series with a TVDB id, read from NFO files with
-internet metadata off. The late title sorts last, so it is on the final page. Each line
-used the earlier `findLibraryItem` through the SDK: the first, cold run, then the median
-of three warm ones.
+Each case ran four times in sequence with the default 2,000-row limit. First
+means the first call for that case on the same running server. We kept caches
+between calls and report the median of the next three as warm. We timed each
+call with `performance.now()` through resolution or rejection and counted
+outgoing SDK requests with an Axios interceptor. Counts held across all four runs.
 
-| Case | Catalog read | Page size | Requests | Cold | Warm median |
-| --- | --- | --- | --- | --- | --- |
-| IMDb late match | 23,000 movies and series | 500 | 46 | 11.1 s | 9.9 s |
-| IMDb full miss | 23,000 | 500 | 47 | 10.2 s | 10.0 s |
-| IMDb late match | 23,000 | 1,000 | 23 | 6.0 s | 5.7 s |
-| IMDb full miss | 23,000 | 1,000 | 24 | 5.8 s | 6.0 s |
-| IMDb late match | 23,000 | **2,000** | 12 | 3.7 s | 3.7 s |
-| IMDb full miss | 23,000 | **2,000** | 12 | 3.7 s | 3.7 s |
-| IMDb late match | 23,000 | 5,000 | 5 | 2.5 s | 2.5 s |
-| IMDb full miss | 23,000 | 5,000 | 5 | 2.5 s | 2.5 s |
-| TVDB late match | 3,000 series | 1,000 | 3 | 0.36 s | 0.31 s |
-| TVDB full miss | 3,000 | 1,000 | 4 | 0.34 s | 0.34 s |
+| Case | Provider id | Rows returned | Requests | First (ms) | Warm median (ms) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| IMDb first movie | `tt90000001` | 2,000 | 1 | 760.95 | 354.43 |
+| IMDb movie on last data page | `tt8999999` | 23,000 | 12 | 4,589.23 | 3,586.14 |
+| IMDb full miss | `tt0133093` | 23,000 | 13 | 4,122.66 | 3,790.41 |
+| TMDB movie miss after IMDb miss | `603` | 0 | 1 | 107.04 | 78.33 |
+| TVDB first series | `9000001` | 2,000 | 1 | 172.80 | 150.60 |
+| TVDB last series | `8999999` | 3,000 | 3 | 317.07 | 284.37 |
+| TVDB full miss | `121361` | 3,000 | 3 | 279.79 | 285.61 |
+| IMDb miss cancelled at 50 ms | `tt0133093` | 0 | 1 | 52.45 | 50.67 |
 
-Time follows the number of requests more than the number of items: a page of 2,000 is
-about 640 KB and answers in about 0.3 s. 2,000 is the default; 5,000 is faster on this
-machine but sends about 1.6 MB a response to phones and TVs. The earlier scan only
-needed an empty request on a miss when the last data page was full.
+The late IMDb movie's name group ended on page 12. The last TVDB series
+needed an empty third page to confirm the group boundary. Both full misses
+also included a final empty page. Aborting via `AbortController` rejected
+each cancelled lookup with `CanceledError` before the first page returned.
+No further page was requested.
 
-Cancellation: aborting 50 ms into a full-miss lookup rejected it with `CanceledError`
-53 ms after it started, with no further request.
+### Added cost of the TMDB lookup
 
-Not measured: a remote server over Wi-Fi or a mobile link (add the round trip to each
-request), and a phone or TV parsing the responses.
+Immediately after each full IMDb miss, we called the same lookup with TMDB
+id `603` and media type `movie`. The TMDB row measures that call alone.
+Jellyfin's provider filter returned an empty first page, so this measures
+only the cost when no movies carry TMDB ids. The two calls together took
+14 requests, 4,229.70 ms on the first pair and 3,873.00 ms for the median
+of the three warm pairs.
 
-### Added cost of the Seerr fallback
-
-Before the pagination change, a Bun run with the SDK over an in-memory HTTP double used 20,000 movies and 3,000
-series with IMDb and TMDB ids and the default page size of 2,000. A full IMDb miss
-took 12 Jellyfin requests. A simulated Seerr movie match added one search and 11
-Jellyfin requests, including the empty final page. The median of five warm runs
-after one cold run was 19.7 ms for the added work and 42.3 ms for the whole lookup.
-
-These timings exclude server processing and network latency. Repeat the full miss
-with stock Jellyfin and a configured Seerr server before release.
+No disposable Seerr server was available. These timings exclude Seerr search,
+a scan of TMDB-tagged titles, remote network latency and parsing on a phone or TV.
