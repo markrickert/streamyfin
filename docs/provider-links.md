@@ -119,8 +119,10 @@ One admin could see all 20,000 movies and 3,000 series in a disposable copy of
 the synthetic NFO catalog. Every title had an IMDb id and every series had a
 TVDB id. No title had a TMDB id.
 
-Each case ran four times in sequence with the default 2,000-row limit. First
-means the first call for that case on the same running server. We kept caches
+Each case ran four times with the default 2,000-row limit. We interleaved
+the IMDb full misses and TMDB lookups in four pairs, running each TMDB lookup
+immediately after its IMDb miss. First means the first call for that case
+on the same running server. We kept caches
 between calls and report the median of the next three as warm. We timed each
 call with `performance.now()` through resolution or rejection and counted
 outgoing SDK requests with an Axios interceptor. Counts held across all four runs.
