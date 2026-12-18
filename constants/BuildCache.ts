@@ -1,6 +1,7 @@
 export const CACHE_ENTRY_MARKER = ".streamyfin-cache-entry";
 export const MAX_DOWNLOAD_BYTES = 1024 ** 3;
 export const MAX_EXPANDED_BYTES = 2 * MAX_DOWNLOAD_BYTES;
+export const MAX_ARTIFACT_ATTEMPTS_PER_REPO = 3;
 export const DOWNLOAD_TIMEOUT_MS = 5 * 60 * 1000;
 // Show slow transfers periodically and fast ones at meaningful byte milestones.
 export const DOWNLOAD_PROGRESS_INTERVAL_MS = 2_000;

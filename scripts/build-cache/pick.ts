@@ -13,7 +13,6 @@ export interface Artifact extends ReleaseArtifact {
 export interface RunContext extends ReleaseContext {
   currentBranch?: string;
 }
-type PickPolicy = "ci" | "local";
 
 export const currentBranchFromEnv = (
   env: Record<string, string | undefined>,
@@ -30,19 +29,12 @@ const isSameRepo = (artifact: Artifact, ctx: RunContext) =>
   artifact.workflow_run?.repository_id === ctx.repositoryId &&
   artifact.workflow_run.head_repository_id === ctx.repositoryId;
 
-/**
- * Picks a usable artifact under the given policy.
- * - `ci`: the newest from this pull request, else the newest from `develop` or the current branch.
- * - `local`: the newest non-expired artifact from any branch in this repo.
- * Fork artifacts are rejected under both policies.
- */
-export const pickSource = (
+const usableSources = (
   artifacts: Artifact[],
   ctx: RunContext,
-  policy: PickPolicy = "ci",
   rejected?: (artifact: Artifact, reason: string) => void,
-): Artifact | undefined => {
-  const usable = artifacts.filter((artifact) => {
+): Artifact[] =>
+  artifacts.filter((artifact) => {
     if (artifact.expired === false && isSameRepo(artifact, ctx)) return true;
     rejected?.(
       artifact,
@@ -54,17 +46,26 @@ export const pickSource = (
     );
     return false;
   });
-  if (policy !== "local" && ctx.pullRequest) return pickRelease(usable, ctx);
+
+/** Lists non-expired local candidates from any branch in this repository. */
+export const localSources = (
+  artifacts: Artifact[],
+  ctx: RunContext,
+  rejected?: (artifact: Artifact, reason: string) => void,
+): Artifact[] =>
+  usableSources(artifacts, ctx, rejected).sort((a, b) =>
+    b.created_at.localeCompare(a.created_at),
+  );
+
+/** Picks the newest artifact from the PR, develop, or the current CI branch. */
+export const pickSource = (
+  artifacts: Artifact[],
+  ctx: RunContext,
+): Artifact | undefined => {
+  const usable = usableSources(artifacts, ctx);
+  if (ctx.pullRequest) return pickRelease(usable, ctx);
 
   usable.sort((a, b) => b.created_at.localeCompare(a.created_at));
-  if (policy === "local") {
-    if (rejected) {
-      for (const other of usable.slice(1)) {
-        rejected(other, `older than artifact ${usable[0].id}`);
-      }
-    }
-    return usable[0];
-  }
   return usable.find(
     (a) =>
       a.workflow_run.head_branch === TRUSTED_BRANCH ||
@@ -81,7 +82,7 @@ export const needsBuild = (
   ctx: RunContext,
   now: Date | number = Date.now(),
 ): boolean => {
-  const source = pickSource(artifacts, ctx, "ci");
+  const source = pickSource(artifacts, ctx);
   if (!source?.expires_at) {
     return true;
   }

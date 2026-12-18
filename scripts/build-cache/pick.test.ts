@@ -1,6 +1,7 @@
 import {
   type Artifact,
   currentBranchFromEnv,
+  localSources,
   needsBuild,
   pickSource,
   type RunContext,
@@ -45,11 +46,11 @@ const artifact = (
 
 const ctx: RunContext = { repositoryId: REPO };
 
-describe("pickSource local policy", () => {
-  it("picks the newest non-expired artifact from any same-repo branch", () => {
+describe("localSources", () => {
+  it("lists non-expired artifacts from any same-repo branch, newest first", () => {
     const older = artifact("develop", "2026-11-01T12:00:00Z");
     const feature = artifact("feat/other", "2026-11-05T12:00:00Z");
-    expect(pickSource([older, feature], ctx, "local")).toBe(feature);
+    expect(localSources([older, feature], ctx)).toEqual([feature, older]);
   });
 
   it("rejects fork artifacts under both ci and local policies", () => {
@@ -64,8 +65,8 @@ describe("pickSource local policy", () => {
         commits: new Set([forkArtifact.workflow_run.head_sha]),
       },
     };
-    expect(pickSource([forkArtifact], prCtx, "ci")).toBeUndefined();
-    expect(pickSource([forkArtifact], ctx, "local")).toBeUndefined();
+    expect(pickSource([forkArtifact], prCtx)).toBeUndefined();
+    expect(localSources([forkArtifact], ctx)).toEqual([]);
   });
 
   it("rejects artifacts whose workflow_run.repository_id differs from the repo under local policy", () => {
@@ -73,7 +74,7 @@ describe("pickSource local policy", () => {
       repositoryId: FORK,
       headRepositoryId: REPO,
     });
-    expect(pickSource([otherRepo], ctx, "local")).toBeUndefined();
+    expect(localSources([otherRepo], ctx)).toEqual([]);
   });
 
   it("skips expired artifacts under local policy", () => {
@@ -81,7 +82,7 @@ describe("pickSource local policy", () => {
       expired: true,
     });
     const live = artifact("feat/old", "2026-11-01T12:00:00Z");
-    expect(pickSource([expired, live], ctx, "local")).toBe(live);
+    expect(localSources([expired, live], ctx)).toEqual([live]);
   });
 });
 
