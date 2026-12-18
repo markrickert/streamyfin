@@ -1,0 +1,13 @@
+diff --git a/build/src/run/android/runAndroidAsync.js b/build/src/run/android/runAndroidAsync.js
+--- a/build/src/run/android/runAndroidAsync.js
++++ b/build/src/run/android/runAndroidAsync.js
+@@ -71,6 +71,9 @@ async function runAndroidAsync(projectRoot, { install, ...options }) {
+         type: props.device.device.type
+     });
+     if (!options.binary && props.buildCacheProvider) {
++        // Expose the selected ADB target to the cache provider, including when
++        // --device prompted interactively and options.device is just true.
++        options.androidDeviceSerial = props.device.device.pid;
+         const localPath = await (0, _buildcacheproviders.resolveBuildCache)({
+             projectRoot,
+             platform: 'android',

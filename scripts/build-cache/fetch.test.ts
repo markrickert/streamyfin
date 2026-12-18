@@ -871,6 +871,58 @@ describe("binary lookup and publication", () => {
     writeFileSync(one.path!, "");
     expect((await fetchVariant(apkVariant, hash, deps)).path).toBeNull();
   });
+  it.each([true, false])(
+    "tries older artifacts within the retry budget (compatible third artifact: %s)",
+    async (compatibleThird) => {
+      const JSZip = require("jszip");
+      const archive = new JSZip();
+      archive.file("app.apk", "x86_64");
+      const compatible = await archive.generateAsync({ type: "nodebuffer" });
+      const incompatible = await new JSZip()
+        .file("app.apk", "arm64-v8a")
+        .generateAsync({ type: "nodebuffer" });
+      const downloads: number[] = [];
+      const http: FetchLike = async (url) => {
+        if (url.includes("?name=")) {
+          const artifacts = [1, 4, 5, 2, 3].map((id) => ({
+            id,
+            name: artifactName(apkVariant, hash),
+            expired: false,
+            created_at: `2026-01-0${id}`,
+            workflow_run: {
+              id,
+              repository_id: 1,
+              head_repository_id: id === 5 ? 2 : 1,
+            },
+          }));
+          return Response.json({ total_count: artifacts.length, artifacts });
+        }
+        const id = Number(url.split("/").at(-2));
+        downloads.push(id);
+        if (id === 4) return new Response("broken ZIP");
+        if (id === 3 || (id === 2 && !compatibleThird))
+          return new Response(incompatible);
+        return new Response(compatible);
+      };
+
+      const result = await fetchVariant(apkVariant, hash, {
+        ...deps,
+        repositoryId: 1,
+        env: { GITHUB_TOKEN: "token" },
+        fetch: http,
+      });
+
+      expect(downloads).toEqual([4, 3, 2]);
+      if (compatibleThird) {
+        expect(readFileSync(result.path!, "utf8")).toBe("x86_64");
+      } else {
+        expect(result.path).toBeNull();
+      }
+      expect(readdirSync(deps.cacheDir!)).not.toContainEqual(
+        expect.stringMatching(/^\.tmp-download-/),
+      );
+    },
+  );
   it("explains a download denied to the gh credential without exposing it", async () => {
     const secret = "sample-cli-credential";
     const lines: string[] = [];

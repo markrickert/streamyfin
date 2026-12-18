@@ -30,6 +30,7 @@ import {
   DEFAULT_REPO,
   DOWNLOAD_TIMEOUT_MS,
   GH_TOKEN_TIMEOUT_MS,
+  MAX_ARTIFACT_ATTEMPTS_PER_REPO,
   MAX_DOWNLOAD_BYTES,
   MAX_REDIRECTS,
   TEMP_ENTRY_TTL_MS,
@@ -45,7 +46,7 @@ import {
   listArtifacts,
   type TokenSource,
 } from "./github";
-import { pickSource } from "./pick";
+import { type Artifact, localSources } from "./pick";
 import {
   type BinaryResult,
   defaultRun,
@@ -657,10 +658,10 @@ async function fetchRepository(
 ): Promise<BinaryResult> {
   let hint = "Check the connection to GitHub and retry.";
   let verifyingFork = Boolean(remote);
+  const http = deps.fetch ?? fetch;
+  const api = `https://api.github.com/repos/${repo}`;
   try {
     report(`checking GitHub ${repo} (token source: ${source})`);
-    const http = deps.fetch ?? fetch;
-    const api = `https://api.github.com/repos/${repo}`;
     let repositoryId = deps.repositoryId;
     if (remote || repositoryId === undefined) {
       const metadata = await githubJson<{
@@ -683,29 +684,52 @@ async function fetchRepository(
       repositoryId = metadata.id;
     }
     report("searching GitHub for matching artifacts");
-    const picked = pickSource(
+    const candidates = localSources(
       await listArtifacts(repo, name, token, http, source),
       { repositoryId },
-      "local",
       (artifact, reason) =>
         report(`rejected artifact ${artifact.id}: ${reason}`),
-    );
-    if (!picked || !Number.isSafeInteger(picked.id)) {
-      hint =
-        "Run CI for this fingerprint and retry after it publishes the artifact.";
-      if (!picked) {
-        report(`No artifact matched ${name}. ${hint}`);
-        return { path: null, reason: "No matching GitHub artifact." };
+    ).slice(0, MAX_ARTIFACT_ATTEMPTS_PER_REPO);
+    if (!candidates.length) {
+      report(
+        `No artifact matched ${name}. Run CI for this fingerprint and retry after it publishes the artifact.`,
+      );
+      return { path: null, reason: "No matching GitHub artifact." };
+    }
+
+    const signal = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS);
+    const reasons: string[] = [];
+    for (const artifact of candidates) {
+      try {
+        return await downloadArtifact(artifact, signal);
+      } catch (error) {
+        const reason = failureReason(error, hint, deps, report, token);
+        report(`could not use artifact ${artifact.id}: ${reason}`);
+        reasons.push(reason);
+        if (signal.aborted || error instanceof InspectionUnavailable) break;
       }
+    }
+    return { path: null, reason: [...new Set(reasons)].join(" ") };
+  } catch (error) {
+    const reason = failureReason(error, hint, deps, report, token);
+    return {
+      path: null,
+      reason: verifyingFork
+        ? `skipping remote ${remote}: lookup failed. ${reason}`
+        : reason,
+    };
+  }
+
+  async function downloadArtifact(picked: Artifact, signal: AbortSignal) {
+    hint = "Retry the artifact download or rerun CI to publish a fresh copy.";
+    if (!Number.isSafeInteger(picked.id)) {
       throw new Error(`Invalid artifact ID for ${name}.`);
     }
     report(
       `picked ${picked.name} (run ${picked.workflow_run.id}, created ${picked.created_at}, ${picked.size_in_bytes === undefined ? "unknown size" : formatBytes(picked.size_in_bytes)})`,
     );
     report(`downloading artifact ${picked.id}`);
-    hint = "Retry the artifact download or rerun CI to publish a fresh copy.";
     let url = `${api}/actions/artifacts/${picked.id}/zip`;
-    const signal = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS);
     for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
       const res = await http(url, {
         signal,
@@ -768,14 +792,6 @@ async function fetchRepository(
       }
     }
     throw new Error("Too many artifact redirects");
-  } catch (error) {
-    const reason = failureReason(error, hint, deps, report, token);
-    return {
-      path: null,
-      reason: verifyingFork
-        ? `skipping remote ${remote}: lookup failed. ${reason}`
-        : reason,
-    };
   }
 }
 

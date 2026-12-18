@@ -129,6 +129,30 @@ it("reports a disk hit through the final Expo decision", async () => {
   ]);
 });
 
+it("checks only the Android device Expo selected from the device prompt", async () => {
+  const run = jest.mocked(proc.defaultRun).getMockImplementation()!;
+  jest.mocked(proc.defaultRun).mockImplementation((command, args, options) => {
+    if (args.includes("devices")) {
+      return {
+        status: 0,
+        stdout:
+          "emulator-5554 device model:Phone\nemulator-5556 device model:TV",
+        stderr: "",
+      };
+    }
+    if (args.includes("getprop") && args.includes("emulator-5556")) {
+      return { status: 0, stdout: "x86", stderr: "" };
+    }
+    return run(command, args, options);
+  });
+  const apk = seedCiProduct("android-phone-debug-device-debugkey");
+
+  expect(await lookup(props({ device: true }))).toBeNull();
+  expect(
+    await lookup(props({ device: true, androidDeviceSerial: "emulator-5554" })),
+  ).toBe(apk);
+});
+
 it("accepts the signer line that build-tools 37 prints", async () => {
   signerLabel = "V2 Signer:";
   const apk = seedCiProduct("android-phone-debug-device-debugkey");
@@ -190,7 +214,6 @@ it("reports a GitHub hit from candidate selection through download and extractio
     "[build cache] searching GitHub for matching artifacts",
     "[build cache] rejected artifact 8: expired",
     "[build cache] rejected artifact 9: wrong repository",
-    "[build cache] rejected artifact 10: older than artifact 7",
     `[build cache] picked ${name} (run 42, created 2026-11-20, ${zip.length} B)`,
     "[build cache] downloading artifact 7",
     `[build cache] downloaded 20 B of ${zip.length} B (${Math.floor(2000 / zip.length)}%)`,

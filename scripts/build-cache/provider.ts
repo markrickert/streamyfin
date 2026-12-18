@@ -25,6 +25,7 @@ type Options = Props["runOptions"] & {
   rebundle?: boolean;
   allArch?: boolean;
   appId?: string;
+  androidDeviceSerial?: string;
 };
 const fingerprintedRuns = new WeakSet<Props["runOptions"]>();
 
@@ -314,7 +315,7 @@ function selection(props: Props, v: Variant) {
   const required =
     v.os === "ios"
       ? [machine().replace("aarch64", "arm64")]
-      : deviceAbis(opts.device, process.env);
+      : deviceAbis(opts.androidDeviceSerial ?? opts.device, process.env);
   if (v.os === "ios" && !required.includes("arm64"))
     throw new Error(
       `CI simulator builds require arm64 (host: ${required.join(", ")}).`,
