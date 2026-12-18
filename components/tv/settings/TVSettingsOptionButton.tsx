@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Animated, Pressable, View, type ViewInstance } from "react-native";
 import { Text } from "@/components/common/Text";
 import { useScaledTVTypography } from "@/constants/TVTypography";
+import { useTVModalOpener } from "@/hooks/useTVModalOpener";
 import { scaleSize } from "@/utils/scaleSize";
 import { useTVFocusAnimation } from "../hooks/useTVFocusAnimation";
 
@@ -28,6 +29,7 @@ export const TVSettingsOptionButton = React.forwardRef<
   ViewInstance,
   TVSettingsOptionButtonProps
 >(({ label, value, onPress, disabled, disabledByAdmin }, ref) => {
+  const opener = useTVModalOpener({ onPress, ref });
   const { t } = useTranslation();
   const isDisabled = disabled || disabledByAdmin;
   const typography = useScaledTVTypography();
@@ -36,8 +38,10 @@ export const TVSettingsOptionButton = React.forwardRef<
 
   return (
     <Pressable
-      ref={ref}
-      onPress={onPress}
+      key={opener.focusKey}
+      ref={opener.ref}
+      hasTVPreferredFocus={opener.hasTVPreferredFocus}
+      onPress={opener.onPress}
       onFocus={handleFocus}
       onBlur={handleBlur}
       disabled={isDisabled}
