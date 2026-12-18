@@ -19,6 +19,7 @@ import { GlobalModal } from "@/components/GlobalModal";
 import { OfflineProgressSync } from "@/components/OfflineProgressSync";
 import { PendingAccountSaveModal } from "@/components/PendingAccountSaveModal";
 import { SeerrAutoLogin } from "@/components/seerr/SeerrAutoLogin";
+import { rootLinkScreenOptions } from "@/components/stacks/NestedTabPageStack";
 import { SyncPlayPlaybackBridge } from "@/components/syncplay/SyncPlayPlaybackBridge";
 import { TV_LAUNCH_BACKGROUND_COLOR } from "@/constants/TVLaunch";
 import { ActionSheetInsets } from "@/hooks/useActionSheet";
@@ -47,6 +48,7 @@ import { playerRouteOptions } from "@/utils/directPlayer/playerRouteOptions";
 import { LogProvider } from "@/utils/log";
 import { storage } from "@/utils/mmkv";
 import { responseRoute } from "@/utils/notificationRoute";
+import { useProviderLinkOrigin } from "@/utils/providerLinks/linkRoute";
 import {
   queryDehydrateOptions,
   withoutPersistedMutations,
@@ -323,7 +325,10 @@ const mmkvPersister = withoutPersistedMutations(
 function Layout() {
   const { settings } = useSettings();
   const settingsLoaded = useAtomValue(settingsAtom) !== null;
-  const _segments = useSegments();
+  const segments = useSegments();
+  // A provider-ID link opened over a screen outside the link tabs goes over
+  // the whole app: the native intent reads the route on screen from here.
+  useProviderLinkOrigin(segments);
 
   // Enable TV menu key interception so React Native handles it instead of tvOS
   useEffect(() => {
@@ -434,6 +439,15 @@ function Layout() {
                                             }}
                                           />
                                           <Stack.Screen name='+not-found' />
+                                          {Object.entries(
+                                            rootLinkScreenOptions,
+                                          ).map(([name, options]) => (
+                                            <Stack.Screen
+                                              key={name}
+                                              name={name}
+                                              options={options}
+                                            />
+                                          ))}
                                           <Stack.Screen
                                             name='(auth)/tv-syncplay-modal'
                                             options={{

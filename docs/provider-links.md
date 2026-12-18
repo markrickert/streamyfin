@@ -1,0 +1,105 @@
+# Provider-ID links
+
+Streamyfin opens a movie or series from a link that carries its IMDb or TVDB id, on
+whichever Jellyfin server and account are active. An integration (a list site, a bot,
+a share sheet) can link a title without knowing anything about the user's server.
+
+## Format
+
+```text
+streamyfin://open/imdb/<IMDb title id>
+streamyfin://open/tvdb/<TVDB series id>
+```
+
+| Link | Opens |
+| --- | --- |
+| `streamyfin://open/imdb/tt0133093` | The movie with IMDb id `tt0133093` |
+| `streamyfin://open/imdb/tt0903747` | The series with IMDb id `tt0903747` |
+| `streamyfin://open/tvdb/121361` | The series with TVDB id `121361` |
+
+- One id per link. Nothing may follow the id.
+- An IMDb id is `tt` followed by 7 to 10 digits: a title, movie or series. Other IMDb
+  ids (`nm…` for people) are refused.
+- A TVDB id is a positive whole number without leading zeros, and names a series.
+- The provider name and the `tt` prefix are read without regard to case.
+
+A link that does not match, a bare `streamyfin://open` included, is reported as invalid
+before any request reaches the server. Season, episode and person links are not supported.
+
+## What the user sees
+
+The link lands on a short-lived resolver screen. It searches every library the
+signed-in user can see on the active server and replaces itself with the title's
+existing page in the same stack, so Back skips it. Where it lands is decided as the link
+arrives (`utils/providerLinks/linkRoute.ts`, from `app/+native-intent.ts`), from the
+screen showing at that moment.
+
+- **Cold launch**: the resolver opens in Home's stack, with Home under it. Back from the
+  title goes Home.
+- **Running app, on a tab with title pages** (Home, Search, Library, More, and the TV
+  Favorites and Watchlists tabs): the resolver opens on that tab's stack, over the screen
+  the link interrupted. Back from the title returns to exactly that screen.
+- **Running app, on any other signed-in screen** (TV Settings, a full-screen route such
+  as the video or music player): the resolver opens over the whole app, at the root
+  (`app/(auth)/linked/`), and replaces itself with the same movie or series screen there.
+  Back from the title returns to exactly that screen, which stays as it was. Pages opened
+  from that title go into a second set of tabs above it, because they link into a tab's
+  stack: Back still unwinds them in order.
+- **Running app, on the login screen**: the resolver opens in Home's stack, as on a cold
+  launch.
+
+- **Found**: the movie page, or the series page. When several items carry the id (two
+  libraries, two versions), the same one opens on every tap.
+- **Not in your library**: shown only after every page of the search came back. Going
+  further, to Seerr, is not part of this landing.
+- **Search failed**: any failed page leaves the outcome unknown. Retry starts over. A
+  page that takes longer than `PROVIDER_LINK_LOOKUP_REQUEST_TIMEOUT` (20 s) counts as
+  failed: the SDK's client sets no timeout of its own.
+- **Searching**: Cancel leaves the screen, and a lookup that is left opens nothing.
+
+A signed-out link goes to sign-in and is not carried through it yet.
+
+## How the search works
+
+Stock Jellyfin can filter on whether an item has an IMDb or TVDB id, not on its value.
+The lookup (`utils/providerLinks/findLibraryItem.ts`) asks `/Items` for the user's
+movies and series (series only for TVDB) that have the provider's id, with
+`fields=ProviderIds`, no images and no user data, in pages of
+`PROVIDER_LINK_LOOKUP_PAGE_SIZE` (`constants/ProviderLinks.ts`), sorted by name then date
+added, and compares the ids itself. It stops at the first page holding a match and takes
+the lowest item id of that page. Only a short last page means "not in the library".
+
+## Benchmark
+
+A release check: run it again when the lookup or its page size changes.
+
+Run on 2026-12-18 against a disposable stock Jellyfin 12.4.0 (portable Linux build,
+SQLite, loopback, one admin user) with a synthetic catalog: 20,000 movies and 3,000
+series, each with an IMDb id and the series with a TVDB id, read from NFO files with
+internet metadata off. The late title sorts last, so it is on the final page. Each line
+is the app's own `findLibraryItem` through the SDK: the first, cold run, then the median
+of three warm ones.
+
+| Case | Catalog read | Page size | Requests | Cold | Warm median |
+| --- | --- | --- | --- | --- | --- |
+| IMDb late match | 23,000 movies and series | 500 | 46 | 11.1 s | 9.9 s |
+| IMDb full miss | 23,000 | 500 | 47 | 10.2 s | 10.0 s |
+| IMDb late match | 23,000 | 1,000 | 23 | 6.0 s | 5.7 s |
+| IMDb full miss | 23,000 | 1,000 | 24 | 5.8 s | 6.0 s |
+| IMDb late match | 23,000 | **2,000** | 12 | 3.7 s | 3.7 s |
+| IMDb full miss | 23,000 | **2,000** | 12 | 3.7 s | 3.7 s |
+| IMDb late match | 23,000 | 5,000 | 5 | 2.5 s | 2.5 s |
+| IMDb full miss | 23,000 | 5,000 | 5 | 2.5 s | 2.5 s |
+| TVDB late match | 3,000 series | 1,000 | 3 | 0.36 s | 0.31 s |
+| TVDB full miss | 3,000 | 1,000 | 4 | 0.34 s | 0.34 s |
+
+Time follows the number of requests more than the number of items: a page of 2,000 is
+about 640 KB and answers in about 0.3 s. 2,000 is the default; 5,000 is faster on this
+machine but sends about 1.6 MB a response to phones and TVs. A miss whose last page is
+full costs one more, empty, request.
+
+Cancellation: aborting 50 ms into a full-miss lookup rejected it with `CanceledError`
+53 ms after it started, with no further request.
+
+Not measured: a remote server over Wi-Fi or a mobile link (add the round trip to each
+request), and a phone or TV parsing the responses.

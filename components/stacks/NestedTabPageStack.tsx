@@ -66,10 +66,29 @@ const routes = [
   "seerr/company/[companyId]",
   "seerr/genre/[genreId]",
   "watchlists/[watchlistId]",
+  // A provider-ID link's resolver, replaced by the title's page once found.
+  "open/[...link]",
 ];
 
 export const nestedTabPageScreenOptions: Record<string, ICommonScreenOptions> =
   Object.fromEntries(routes.map((route) => [route, commonScreenOptions]));
+
+/**
+ * The root routes a provider-ID link opens over the whole app at
+ * (app/(auth)/linked/), declared on the root stack: the same look as a tab's
+ * pages, with the root stack's back button.
+ */
+export const rootLinkScreenOptions: Record<string, ICommonScreenOptions> =
+  Object.fromEntries(
+    [
+      "(auth)/linked/[...link]",
+      "(auth)/linked/(home)/items/page",
+      "(auth)/linked/(home)/series/[id]",
+    ].map((route) => [
+      route,
+      { ...stackScreenOptions, ...commonScreenOptions },
+    ]),
+  );
 
 const watchlistSheetOptions: ICommonScreenOptions = {
   presentation: "modal",

@@ -262,6 +262,10 @@ bun run ios:install-metal-toolchain   # Fixes "missing Metal Toolchain" build er
   tabs live in the combined group
   `(home,libraries,search,more,tv-favorites,tv-watchlists)`. No tab group may sort
   before `(home)`, see `shared-route-from-outside-tabs-lands-in-first-group`.
+- `app/(auth)/linked/` holds a provider-ID link's resolver and title pages on the root
+  stack, for a link opened over a signed-in screen outside the shared group's tabs. Its
+  `(home)` group puts `(home)` at segment 2, which the title pages build their onward
+  links from. See [docs/provider-links.md](docs/provider-links.md).
 - **IMPORTANT**: use `useAppRouter` from `@/hooks/useAppRouter`, never `useRouter` or the
   static `router` from `expo-router`. The wrapper preserves offline mode across
   navigation.

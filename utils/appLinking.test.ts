@@ -174,3 +174,83 @@ describe("the app's own links", () => {
     expect(landing(linking, launchedWith).at(-1)?.name).toBe("topshelf/item");
   });
 });
+
+// The provider-ID links documented in docs/provider-links.md.
+const IMDB_LINK = "streamyfin://open/imdb/tt0133093";
+const TVDB_LINK = "streamyfin://open/tvdb/121361";
+
+describe("provider-ID links", () => {
+  test.each([
+    [IMDB_LINK, ["imdb", "tt0133093"]],
+    [TVDB_LINK, ["tvdb", "121361"]],
+  ])("start the app on the resolver for %s", async (url, link) => {
+    jest.mocked(Linking.getInitialURL).mockResolvedValueOnce(url);
+    const linking = appLinking();
+
+    const launchedWith = await linking.getInitialURL?.();
+    const routes = landing(linking, launchedWith);
+
+    expect(routes.at(-1)).toEqual(
+      expect.objectContaining({ name: "open/[...link]", params: { link } }),
+    );
+    // In Home's stack, the first tab group. Its layout's anchor seeds Home
+    // under the resolver at run time, so Back from the page the resolver is
+    // replaced with goes Home after a cold launch. Where a link opened in the
+    // running app lands is pinned in
+    // components/providerLinks/providerLinkNavigation.test.tsx.
+    expect(routes.map((route) => route.name)).toEqual([
+      "__root",
+      "(auth)/(tabs)",
+      "(home)",
+      "open/[...link]",
+    ]);
+  });
+
+  test("open the resolver in a running app", async () => {
+    const navigate = await openWhileRunning(TVDB_LINK);
+
+    expect(navigate).toHaveBeenCalledWith(TVDB_LINK);
+  });
+
+  test("start the app on iOS on the resolver", () => {
+    stubReactNative({ OS: "ios" });
+    mockLaunchUrl = IMDB_LINK;
+    const linking = appLinking();
+
+    const launchedWith = linking.getInitialURL?.() as string | null;
+
+    expect(landing(linking, launchedWith).at(-1)?.name).toBe("open/[...link]");
+  });
+
+  test("send a bare streamyfin://open to the resolver, not the library route", async () => {
+    jest
+      .mocked(Linking.getInitialURL)
+      .mockResolvedValueOnce("streamyfin://open");
+    const linking = appLinking();
+
+    const launchedWith = await linking.getInitialURL?.();
+
+    expect(landing(linking, launchedWith).at(-1)).toEqual(
+      expect.objectContaining({
+        name: "open/[...link]",
+        params: { link: ["invalid"] },
+      }),
+    );
+  });
+
+  test("open a bare streamyfin://open on the resolver in a running app", async () => {
+    const navigate = await openWhileRunning("streamyfin://open");
+
+    expect(navigate).toHaveBeenCalledWith("/open/invalid");
+  });
+
+  // A link with a missing or extra part still reaches the resolver, which
+  // says it is invalid, rather than a screen that reads its parts as ids.
+  test.each([
+    "streamyfin://open/imdb",
+    "streamyfin://open/imdb/tt0133093/extra",
+    "streamyfin://open/tmdb/603",
+  ])("send a malformed link %s to the resolver", (url) => {
+    expect(landing(appLinking(), url).at(-1)?.name).toBe("open/[...link]");
+  });
+});

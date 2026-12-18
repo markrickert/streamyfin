@@ -1,0 +1,344 @@
+// Spec for app/(auth)/(tabs)/(home,libraries,search,more,tv-favorites,tv-watchlists)/open/[...link].tsx.
+// The SDK's requests run for real against an axios double: what the server
+// answers for the user is the only thing a scenario decides.
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react-native";
+import { createStore, Provider } from "jotai";
+import { PROVIDER_LINK_LOOKUP_REQUEST_TIMEOUT } from "@/constants/ProviderLinks";
+import { makeApi } from "@/test-utils/jellyfinApi";
+import { appRouter } from "@/test-utils/stubModules";
+import { ProviderLinkResolver } from "./ProviderLinkResolver";
+
+jest.mock(
+  "@/hooks/useAppRouter",
+  () => jest.requireActual("@/test-utils/stubModules").appRouterModule,
+);
+jest.mock("@/providers/JellyfinProvider", () =>
+  jest.requireActual("@/test-utils/jellyfinProvider").makeJellyfinAtomsModule(),
+);
+
+const { apiAtom, userAtom } = jest.requireMock(
+  "@/providers/JellyfinProvider",
+) as typeof import("@/test-utils/jellyfinProvider").jellyfinProviderModule;
+
+const HOME = "/(auth)/(tabs)/(home)";
+const ITEMS = /\/Items(\?|$)/;
+
+type Item = {
+  Id: string;
+  Type: string;
+  ProviderIds?: Record<string, string>;
+};
+
+const movie = (id: string, imdb: string): Item => ({
+  Id: id,
+  Type: "Movie",
+  ProviderIds: { Imdb: imdb, Tmdb: "603" },
+});
+const series = (id: string, ids: Record<string, string>): Item => ({
+  Id: id,
+  Type: "Series",
+  ProviderIds: ids,
+});
+
+let api: ReturnType<typeof makeApi>;
+
+/** The query a request was sent with: the SDK writes it into the URL. */
+const queryOf = (config: { url?: string }) =>
+  new URL(config.url ?? "", "https://jellyfin.example.com").searchParams;
+const pageOf = (config: { url?: string }) => {
+  const query = queryOf(config);
+  return {
+    startIndex: Number(query.get("startIndex") ?? 0),
+    limit: Number(query.get("limit")),
+    types: query.getAll("includeItemTypes"),
+  };
+};
+
+/** Answers the lookup's pages from a catalog, as the server would. */
+const serveCatalog = (catalog: Item[]) => {
+  api.mock.onGet(ITEMS).reply((config) => {
+    const { startIndex, limit, types } = pageOf(config);
+    const visible = catalog.filter((item) => types.includes(item.Type));
+    return [
+      200,
+      {
+        Items: visible.slice(startIndex, startIndex + limit),
+        StartIndex: startIndex,
+      },
+    ];
+  });
+};
+
+const renderResolver = async (link: string[] | string | undefined) => {
+  const store = createStore();
+  store.set(apiAtom, api as never);
+  store.set(userAtom, { Id: "user-1" } as never);
+  return render(
+    <Provider store={store}>
+      <ProviderLinkResolver link={link} pageSize={2} />
+    </Provider>,
+  );
+};
+
+beforeEach(() => {
+  api = makeApi();
+});
+
+describe("a link to a title in the library", () => {
+  test("opens the movie page for an IMDb movie link", async () => {
+    serveCatalog([movie("m-1", "tt0000001"), movie("m-2", "tt0133093")]);
+
+    await renderResolver(["imdb", "tt0133093"]);
+
+    await waitFor(() =>
+      expect(appRouter.replace).toHaveBeenCalledWith(
+        `${HOME}/items/page?id=m-2`,
+      ),
+    );
+  });
+
+  test("opens the series page for an IMDb series link", async () => {
+    serveCatalog([series("s-1", { Imdb: "tt0903747", Tvdb: "81189" })]);
+
+    await renderResolver(["imdb", "tt0903747"]);
+
+    await waitFor(() =>
+      expect(appRouter.replace).toHaveBeenCalledWith(`${HOME}/series/s-1`),
+    );
+  });
+
+  test("opens the series page for a TVDB link, past the first pages", async () => {
+    serveCatalog([
+      series("s-1", { Tvdb: "1" }),
+      series("s-2", { Tvdb: "2" }),
+      series("s-3", { Tvdb: "3" }),
+      series("s-4", { Tvdb: "121361" }),
+    ]);
+
+    await renderResolver(["tvdb", "121361"]);
+
+    await waitFor(() =>
+      expect(appRouter.replace).toHaveBeenCalledWith(`${HOME}/series/s-4`),
+    );
+  });
+
+  // A TVDB link names a series: a movie with the same number is not it.
+  test("asks only for series for a TVDB link", async () => {
+    serveCatalog([series("s-1", { Tvdb: "121361" })]);
+
+    await renderResolver(["tvdb", "121361"]);
+
+    await waitFor(() => expect(appRouter.replace).toHaveBeenCalled());
+    expect(Object.fromEntries(queryOf(api.mock.history.get[0]))).toEqual(
+      expect.objectContaining({
+        userId: "user-1",
+        recursive: "true",
+        includeItemTypes: "Series",
+        hasTvdbId: "true",
+        fields: "ProviderIds",
+        enableImages: "false",
+        enableUserData: "false",
+      }),
+    );
+  });
+
+  // The ids only start alike: equality, not a prefix or a search, decides.
+  test("matches the id exactly", async () => {
+    serveCatalog([movie("m-1", "tt01330930"), movie("m-2", "tt0133093")]);
+
+    await renderResolver(["imdb", "tt0133093"]);
+
+    await waitFor(() =>
+      expect(appRouter.replace).toHaveBeenCalledWith(
+        `${HOME}/items/page?id=m-2`,
+      ),
+    );
+  });
+
+  test("opens the same copy every time when two libraries hold the title", async () => {
+    serveCatalog([movie("m-b", "tt0133093"), movie("m-a", "tt0133093")]);
+
+    await renderResolver(["imdb", "tt0133093"]);
+    await waitFor(() => expect(appRouter.replace).toHaveBeenCalledTimes(1));
+    await renderResolver(["imdb", "tt0133093"]);
+    await waitFor(() => expect(appRouter.replace).toHaveBeenCalledTimes(2));
+
+    expect(appRouter.replace.mock.calls).toEqual([
+      [`${HOME}/items/page?id=m-a`],
+      [`${HOME}/items/page?id=m-a`],
+    ]);
+  });
+});
+
+describe("a link to a title the user cannot see", () => {
+  // The server answers for the user's own libraries: a title in a library
+  // the account may not open is simply not in the answer.
+  test("says the title is not in the library once every page was read", async () => {
+    serveCatalog([
+      movie("m-1", "tt0000001"),
+      movie("m-2", "tt0000002"),
+      movie("m-3", "tt0000003"),
+    ]);
+
+    await renderResolver(["imdb", "tt0133093"]);
+
+    expect(
+      await screen.findByText("provider_links.not_in_library"),
+    ).toBeTruthy();
+    expect(api.mock.history.get).toHaveLength(2);
+    expect(appRouter.replace).not.toHaveBeenCalled();
+  });
+
+  test("goes Home from the miss", async () => {
+    serveCatalog([]);
+    await renderResolver(["imdb", "tt0133093"]);
+
+    await fireEvent.press(await screen.findByText("provider_links.go_home"));
+
+    expect(appRouter.replace).toHaveBeenCalledWith(HOME);
+  });
+});
+
+describe("a lookup that fails", () => {
+  test("leaves the outcome unknown when a later page fails, and retries", async () => {
+    let failing = true;
+    const catalog = [
+      movie("m-1", "tt0000001"),
+      movie("m-2", "tt0000002"),
+      movie("m-3", "tt0133093"),
+    ];
+    api.mock.onGet(ITEMS).reply((config) => {
+      const { startIndex } = pageOf(config);
+      if (startIndex > 0 && failing) return [500];
+      return [200, { Items: catalog.slice(startIndex, startIndex + 2) }];
+    });
+
+    await renderResolver(["imdb", "tt0133093"]);
+
+    expect(
+      await screen.findByText("provider_links.lookup_failed"),
+    ).toBeTruthy();
+    expect(screen.queryByText("provider_links.not_in_library")).toBeNull();
+    expect(appRouter.replace).not.toHaveBeenCalled();
+
+    failing = false;
+    await fireEvent.press(screen.getByText("provider_links.retry"));
+
+    await waitFor(() =>
+      expect(appRouter.replace).toHaveBeenCalledWith(
+        `${HOME}/items/page?id=m-3`,
+      ),
+    );
+  });
+
+  test("offers Retry when the server cannot be reached", async () => {
+    api.mock.onGet(ITEMS).networkError();
+
+    await renderResolver(["tvdb", "121361"]);
+
+    expect(await screen.findByText("provider_links.retry")).toBeTruthy();
+  });
+});
+
+describe("a lookup the server never answers", () => {
+  afterEach(() => {
+    jest.clearAllTimers();
+    jest.useRealTimers();
+  });
+
+  // The SDK's client has no timeout of its own: a request is held until the
+  // server answers. This double never does, and gives up only when the
+  // request's own timeout runs out, as axios does on a device.
+  test("fails once a page passes its timeout, and offers Retry", async () => {
+    jest.useFakeTimers();
+    let timeouts: (number | undefined)[] = [];
+    api.mock.onGet(ITEMS).reply(
+      (config) =>
+        new Promise((_resolve, reject) => {
+          timeouts = [...timeouts, config.timeout];
+          if (!config.timeout) return;
+          setTimeout(
+            () =>
+              reject(
+                Object.assign(
+                  new Error(`timeout of ${config.timeout}ms exceeded`),
+                  {
+                    code: "ECONNABORTED",
+                    config,
+                    isAxiosError: true,
+                  },
+                ),
+              ),
+            config.timeout,
+          );
+        }),
+    );
+
+    await renderResolver(["imdb", "tt0133093"]);
+    expect(screen.getByText("provider_links.looking")).toBeTruthy();
+
+    await act(async () => {
+      jest.advanceTimersByTime(PROVIDER_LINK_LOOKUP_REQUEST_TIMEOUT - 1);
+    });
+    expect(screen.queryByText("provider_links.retry")).toBeNull();
+
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+
+    expect(screen.getByText("provider_links.lookup_failed")).toBeTruthy();
+    expect(screen.getByText("provider_links.retry")).toBeTruthy();
+    expect(timeouts).toEqual([PROVIDER_LINK_LOOKUP_REQUEST_TIMEOUT]);
+    expect(appRouter.replace).not.toHaveBeenCalled();
+  });
+});
+
+describe("a slow lookup", () => {
+  test("can be left, and opens nothing once left", async () => {
+    let answer: (value: [number, unknown]) => void = () => {};
+    api.mock
+      .onGet(ITEMS)
+      .reply(() => new Promise((resolve) => (answer = resolve)));
+
+    const view = await renderResolver(["imdb", "tt0133093"]);
+    expect(await screen.findByText("provider_links.looking")).toBeTruthy();
+    await waitFor(() => expect(api.mock.history.get).toHaveLength(1));
+
+    await fireEvent.press(screen.getByText("common.cancel"));
+    expect(appRouter.back).toHaveBeenCalled();
+    await view.unmount();
+    await act(async () => {
+      answer([200, { Items: [movie("m-1", "tt0133093")] }]);
+    });
+
+    expect(appRouter.replace).not.toHaveBeenCalled();
+    expect(api.mock.history.get[0].signal?.aborted).toBe(true);
+  });
+});
+
+describe("a malformed link", () => {
+  test.each([
+    [["imdb", "0133093"]],
+    [["tvdb", "0"]],
+    [["tmdb", "603"]],
+    [["imdb"]],
+    ["imdb"],
+    [["imdb", "tt0133093", "extra"]],
+    // What the native intent turns a bare streamyfin://open into.
+    [["invalid"]],
+  ])("says %j is not a valid link without asking the server", async (link) => {
+    api.mock.onAny().reply(500);
+
+    await renderResolver(link);
+
+    expect(await screen.findByText("provider_links.invalid")).toBeTruthy();
+    expect(api.mock.history.get).toHaveLength(0);
+    expect(appRouter.replace).not.toHaveBeenCalled();
+  });
+});
