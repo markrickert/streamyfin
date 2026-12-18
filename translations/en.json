@@ -1729,9 +1729,13 @@
     "close": "Close"
   },
   "provider_links": {
-    "looking": "Looking for this title in your library",
+    "looking": "Looking for this title",
+    "not_found": "This title was not found in your library or on Seerr",
+    "multiple_matches": "Seerr found more than one title for this link",
     "invalid": "This link does not name an IMDb title or a TVDB series",
-    "not_in_library": "This title is not in your library",
+    "seerr_not_set_up": "This title is not in your library. Set up Seerr to search for it.",
+    "seerr_settings": "Seerr settings",
+    "seerr_failed": "Seerr could not be searched",
     "lookup_failed": "Your library could not be searched",
     "session_changed": "The account or server changed, so this link was not opened",
     "retry": "Retry",

@@ -10,7 +10,9 @@ import {
 } from "@testing-library/react-native";
 import { createStore, Provider } from "jotai";
 import { PROVIDER_LINK_LOOKUP_REQUEST_TIMEOUT } from "@/constants/ProviderLinks";
+import type { SeerrApi } from "@/hooks/useSeerr";
 import { makeApi } from "@/test-utils/jellyfinApi";
+import { makeSeerrApi, type SeerrReply } from "@/test-utils/seerr";
 import { appRouter } from "@/test-utils/stubModules";
 import { ProviderLinkResolver } from "./ProviderLinkResolver";
 
@@ -21,6 +23,13 @@ jest.mock(
 jest.mock("@/providers/JellyfinProvider", () =>
   jest.requireActual("@/test-utils/jellyfinProvider").makeJellyfinAtomsModule(),
 );
+// The Seerr session the app holds: none until a scenario signs in. Its client
+// is real, over an HTTP double.
+let mockSeerr: SeerrApi | undefined;
+jest.mock("@/hooks/useSeerr", () => ({
+  ...jest.requireActual("@/hooks/useSeerr"),
+  useSeerrSession: () => ({ client: mockSeerr }),
+}));
 
 const { apiAtom, userAtom } = jest.requireMock(
   "@/providers/JellyfinProvider",
@@ -33,6 +42,8 @@ type Item = {
   Id: string;
   Type: string;
   ProviderIds?: Record<string, string>;
+  /** The users whose libraries hold it; everyone's when absent. */
+  visibleTo?: string[];
 };
 
 const movie = (id: string, imdb: string): Item => ({
@@ -57,15 +68,26 @@ const pageOf = (config: { url?: string }) => {
     startIndex: Number(query.get("startIndex") ?? 0),
     limit: Number(query.get("limit")),
     types: query.getAll("includeItemTypes"),
+    userId: query.get("userId"),
+    // The provider whose presence the request filters on.
+    has: (["Imdb", "Tvdb", "Tmdb"] as const).find(
+      (provider) => query.get(`has${provider}Id`) === "true",
+    ),
   };
 };
+/** Whether a request is the TMDB check after Seerr named the title. */
+const isTmdbCheck = (config: { url?: string }) => pageOf(config).has === "Tmdb";
 
 /** Answers the lookup's pages from a catalog, as the server would. */
 const serveCatalog = (catalog: Item[]) => serveCatalogOn(api, catalog);
 function serveCatalogOn(server: ReturnType<typeof makeApi>, catalog: Item[]) {
   server.mock.onGet(ITEMS).reply((config) => {
-    const { startIndex, limit, types } = pageOf(config);
-    const visible = catalog.filter((item) => types.includes(item.Type));
+    const { startIndex, limit, types, userId, has } = pageOf(config);
+    const visible = catalog
+      .filter((item) => types.includes(item.Type))
+      .filter((item) => !has || item.ProviderIds?.[has])
+      .filter((item) => !item.visibleTo || item.visibleTo.includes(userId!))
+      .map(({ visibleTo: _, ...item }) => item);
     return [
       200,
       {
@@ -107,10 +129,12 @@ const held = () => {
 
 beforeEach(() => {
   api = makeApi();
+  mockSeerr = undefined;
 });
 
 describe("a link to a title in the library", () => {
   test("opens the movie page for an IMDb movie link", async () => {
+    const requests = configureSeerr(() => ({ status: 500 }));
     serveCatalog([movie("m-1", "tt0000001"), movie("m-2", "tt0133093")]);
 
     await renderResolver(["imdb", "tt0133093"]);
@@ -120,6 +144,7 @@ describe("a link to a title in the library", () => {
         `${HOME}/items/page?id=m-2`,
       ),
     );
+    expect(requests).not.toHaveBeenCalled();
   });
 
   test("opens the series page for an IMDb series link", async () => {
@@ -198,7 +223,7 @@ describe("a link to a title in the library", () => {
 describe("a link to a title the user cannot see", () => {
   // The server answers for the user's own libraries: a title in a library
   // the account may not open is simply not in the answer.
-  test("says the title is not in the library once every page was read", async () => {
+  test("offers Seerr settings only after reading every page", async () => {
     serveCatalog([
       movie("m-1", "tt0000001"),
       movie("m-2", "tt0000002"),
@@ -208,10 +233,12 @@ describe("a link to a title the user cannot see", () => {
     await renderResolver(["imdb", "tt0133093"]);
 
     expect(
-      await screen.findByText("provider_links.not_in_library"),
+      await screen.findByText("provider_links.seerr_not_set_up"),
     ).toBeTruthy();
     expect(api.mock.history.get).toHaveLength(2);
     expect(appRouter.replace).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByText("provider_links.seerr_settings"));
+    expect(appRouter.replace).toHaveBeenCalledWith(`${HOME}/seerr/settings`);
   });
 
   test("goes Home from the miss", async () => {
@@ -243,7 +270,7 @@ describe("a lookup that fails", () => {
     expect(
       await screen.findByText("provider_links.lookup_failed"),
     ).toBeTruthy();
-    expect(screen.queryByText("provider_links.not_in_library")).toBeNull();
+    expect(screen.queryByText("provider_links.seerr_not_set_up")).toBeNull();
     expect(appRouter.replace).not.toHaveBeenCalled();
 
     failing = false;
@@ -481,4 +508,143 @@ describe("a newer link", () => {
     );
     expect(api.mock.history.get[0].signal?.aborted).toBe(false);
   });
+});
+const matrix = { id: 603, mediaType: "movie", title: "The Matrix" };
+const show = { id: 1396, mediaType: "tv", name: "Breaking Bad" };
+function configureSeerr(reply: SeerrReply) {
+  const requests = jest.fn(reply);
+  mockSeerr = makeSeerrApi(requests);
+  return requests;
+}
+
+test("opens the accessible TMDB match after a TVDB miss", async () => {
+  serveCatalog([
+    series("wrong", { Tmdb: "13960" }),
+    series("right", { Tmdb: "1396" }),
+  ]);
+  const requests = configureSeerr(() => ({ data: { results: [show, show] } }));
+  await renderResolver(["tvdb", "81189"]);
+  await waitFor(() =>
+    expect(appRouter.replace).toHaveBeenCalledWith(`${HOME}/series/right`),
+  );
+  expect(requests).toHaveBeenCalledWith(
+    expect.objectContaining({
+      method: "get",
+      url: "/api/v1/search?query=tvdb%3A81189&page=1",
+    }),
+  );
+});
+
+test("opens only Seerr movie detail when the movie is hidden and a series shares its TMDB id", async () => {
+  serveCatalog([
+    { ...movie("hidden", "tt0133093"), visibleTo: ["other"] },
+    series("wrong", { Tmdb: "603" }),
+  ]);
+  const requests = configureSeerr(() => ({
+    data: { results: [{ ...matrix, autoRequest: "true" }] },
+  }));
+  await renderResolver(["imdb", "tt0133093"]);
+  await waitFor(() =>
+    expect(appRouter.replace).toHaveBeenCalledWith(
+      `${HOME}/seerr/page?id=603&mediaType=movie`,
+    ),
+  );
+  expect(requests).toHaveBeenCalledTimes(1);
+  expect(requests).toHaveBeenCalledWith(
+    expect.objectContaining({
+      method: "get",
+      url: "/api/v1/search?query=imdb%3Att0133093&page=1",
+    }),
+  );
+  expect(api.mock.history.get.map((config) => pageOf(config).has)).toEqual([
+    "Imdb",
+    "Tmdb",
+  ]);
+});
+
+test.each([
+  [[], "provider_links.not_found"],
+  [[{ id: 0, mediaType: "movie" }], "provider_links.not_found"],
+  [[matrix, show], "provider_links.multiple_matches"],
+] as const)("does not choose a title from %j", async (results, message) => {
+  serveCatalog([]);
+  configureSeerr(() => ({ data: { results } }));
+  await renderResolver(["imdb", "tt0133093"]);
+  expect(await screen.findByText(message)).toBeTruthy();
+  expect(api.mock.history.get).toHaveLength(1);
+  expect(appRouter.replace).not.toHaveBeenCalled();
+});
+
+test.each(["Seerr", "TMDB check", "incomplete library page"])(
+  "Retry after a failed %s starts with Jellyfin",
+  async (stage) => {
+    let failing = true;
+    api.mock.onGet(ITEMS).reply((config) => {
+      if (failing && stage === "incomplete library page") return [200, {}];
+      if (failing && stage === "TMDB check" && isTmdbCheck(config))
+        return [503];
+      return [200, { Items: [] }];
+    });
+    const requests = configureSeerr(() =>
+      failing && stage === "Seerr"
+        ? { status: 503 }
+        : { data: { results: [matrix] } },
+    );
+    await renderResolver(["imdb", "tt0133093"]);
+    expect(
+      await screen.findByText(
+        stage === "Seerr"
+          ? "provider_links.seerr_failed"
+          : "provider_links.lookup_failed",
+      ),
+    ).toBeTruthy();
+    if (stage === "incomplete library page")
+      expect(requests).not.toHaveBeenCalled();
+    expect(appRouter.replace).not.toHaveBeenCalled();
+    failing = false;
+    await fireEvent.press(screen.getByText("provider_links.retry"));
+    await waitFor(() =>
+      expect(appRouter.replace).toHaveBeenCalledWith(
+        `${HOME}/seerr/page?id=603&mediaType=movie`,
+      ),
+    );
+    expect(
+      api.mock.history.get.slice(-2).map((config) => pageOf(config).has),
+    ).toEqual(["Imdb", "Tmdb"]);
+  },
+);
+test.each(["Seerr", "TMDB check"])(
+  "Cancel aborts the pending %s before Back finishes",
+  async (stage) => {
+    const slow = held();
+    let signal: AbortSignal | undefined;
+    api.mock.onGet(ITEMS).reply((config) => {
+      if (!isTmdbCheck(config)) return [200, { Items: [] }];
+      signal = config.signal as AbortSignal;
+      return slow.reply();
+    });
+    configureSeerr(async (request) => {
+      if (stage === "Seerr") {
+        signal = request.signal;
+        await slow.reply();
+      }
+      return { data: { results: [matrix] } };
+    });
+    await renderResolver(["imdb", "tt0133093"]);
+    await waitFor(() => expect(signal).toBeDefined());
+    await fireEvent.press(screen.getByText("common.cancel"));
+    expect(appRouter.back).toHaveBeenCalled();
+    await act(async () => slow.answer([200, { Items: [] }]));
+    expect(signal?.aborted).toBe(true);
+    expect(api.mock.history.get).toHaveLength(stage === "Seerr" ? 1 : 2);
+    expect(appRouter.replace).not.toHaveBeenCalled();
+    expect(screen.queryByText("provider_links.retry")).toBeNull();
+  },
+);
+test("an incomplete Seerr response offers Retry instead of reporting no match", async () => {
+  serveCatalog([]);
+  configureSeerr(() => ({ data: {} }));
+  await renderResolver(["imdb", "tt0133093"]);
+  expect(await screen.findByText("provider_links.seerr_failed")).toBeTruthy();
+  expect(screen.getByText("provider_links.retry")).toBeTruthy();
 });

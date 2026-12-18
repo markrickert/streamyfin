@@ -50,8 +50,14 @@ screen showing at that moment.
 
 - **Found**: the movie page, or the series page. When several items carry the id (two
   libraries, two versions), the same one opens on every tap.
-- **Not in your library**: shown only after every page of the search came back. Going
-  further, to Seerr, is not part of this landing.
+- **After a library miss**, Streamyfin searches the configured Seerr server for
+  `imdb:<id>` or `tvdb:<id>`. If Seerr is unconfigured, the link offers Seerr settings.
+  An empty search shows a title-not-found message. Multiple distinct matches show a
+  message and leave the choice open.
+- **One Seerr match** prompts a second library lookup for the exact TMDB id and
+  media type. An accessible match opens in Jellyfin. Otherwise, after the last page
+  succeeds, the existing Seerr detail page shows availability and the actions the
+  user has permission to take. Opening the link never requests or plays anything.
 - **Search failed**: any failed page leaves the outcome unknown. Retry starts over. A
   page that takes longer than `PROVIDER_LINK_LOOKUP_REQUEST_TIMEOUT` (20 s) counts as
   failed: the SDK's client sets no timeout of its own.
@@ -87,6 +93,11 @@ movies and series (series only for TVDB) that have the provider's id, with
 added, and compares the ids itself. It stops at the first page holding a match and takes
 the lowest item id of that page. Only a short last page means "not in the library".
 
+Seerr results are distinct by media type and TMDB id. People are ignored, and only
+series qualify for TVDB links. The TMDB check uses the same pagination and user
+as the first lookup, restricted to the matched type. Retry starts from the original
+provider id even after a Seerr or TMDB lookup error.
+
 ## Benchmark
 
 A release check: run it again when the lookup or its page size changes.
@@ -121,3 +132,14 @@ Cancellation: aborting 50 ms into a full-miss lookup rejected it with `CanceledE
 
 Not measured: a remote server over Wi-Fi or a mobile link (add the round trip to each
 request), and a phone or TV parsing the responses.
+
+### Added cost of the Seerr fallback
+
+A Bun run with the SDK over an in-memory HTTP double used 20,000 movies and 3,000
+series with IMDb and TMDB ids and the default page size of 2,000. A full IMDb miss
+took 12 Jellyfin requests. A simulated Seerr movie match added one search and 11
+Jellyfin requests, including the empty final page. The median of five warm runs
+after one cold run was 19.7 ms for the added work and 42.3 ms for the whole lookup.
+
+These timings exclude server processing and network latency. Repeat the full miss
+with stock Jellyfin and a configured Seerr server before release.

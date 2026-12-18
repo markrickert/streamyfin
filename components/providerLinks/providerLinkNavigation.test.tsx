@@ -25,6 +25,7 @@ import { atom, createStore, Provider, useAtomValue } from "jotai";
 import { Text } from "react-native";
 import { useProtectedRoute } from "@/hooks/useProtectedRoute";
 import { makeApi } from "@/test-utils/jellyfinApi";
+import { makeSeerrApi } from "@/test-utils/seerr";
 import { useProviderLinkOrigin } from "@/utils/providerLinks/linkRoute";
 import { dropProviderLink } from "@/utils/providerLinks/pendingLink";
 
@@ -34,6 +35,12 @@ jest.mock("expo-router", () => jest.requireActual("expo-router/build/index"));
 jest.mock("@/providers/JellyfinProvider", () =>
   jest.requireActual("@/test-utils/jellyfinProvider").makeJellyfinAtomsModule(),
 );
+
+let mockClient: ReturnType<typeof makeSeerrApi> | undefined;
+jest.mock("@/hooks/useSeerr", () => ({
+  ...jest.requireActual("@/hooks/useSeerr"),
+  useSeerrSession: () => ({ client: mockClient }),
+}));
 
 const { apiAtom, userAtom } = jest.requireMock(
   "@/providers/JellyfinProvider",
@@ -149,6 +156,9 @@ const routes = {
   "(auth)/(tabs)/(tv-watchlists)/index": screenOf("tv-watchlists"),
   "(auth)/(tabs)/(tv-settings)/_layout": TabStack,
   "(auth)/(tabs)/(tv-settings)/index": screenOf("tv-settings"),
+  [`${SHARED}/seerr/settings`]: screenOf("Seerr settings"),
+  "(auth)/linked/(home)/seerr/settings": screenOf("Seerr settings"),
+  [`${SHARED}/seerr/page`]: screenOf("seerr"),
   [`${SHARED}/items/page`]: screenOf("item page"),
   [`${SHARED}/series/[id]`]: screenOf("series page"),
   [`${SHARED}/persons/[personId]`]: screenOf("person page"),
@@ -156,6 +166,7 @@ const routes = {
   "(auth)/now-playing": screenOf("now playing"),
   "(auth)/linked/[...link]": RootResolverScreen,
   "(auth)/linked/(home)/items/page": screenOf("linked item page"),
+  "(auth)/linked/(home)/seerr/page": screenOf("seerr"),
   "(auth)/linked/(home)/series/[id]": screenOf("linked series page"),
 };
 
@@ -221,6 +232,7 @@ const navigateTo = async (href: string) => {
 beforeEach(() => {
   urlListeners.length = 0;
   launchUrl = null;
+  mockClient = undefined;
   api = makeApi();
   api.mock.onGet(ITEMS).reply(200, {
     Items: [{ Id: "m-1", Type: "Movie", ProviderIds: { Imdb: "tt0133093" } }],
@@ -723,3 +735,53 @@ describe("a session change during a lookup", () => {
     },
   );
 });
+
+describe("Back from Seerr detail", () => {
+  beforeEach(() => {
+    api.mock.reset();
+    api.mock.onGet(ITEMS).reply(200, { Items: [] });
+    mockClient = makeSeerrApi(() => ({
+      data: { results: [{ id: 1396, mediaType: "tv" }] },
+    }));
+  });
+  test("returns Home on cold launch", async () => {
+    await launchWith(TVDB_LINK);
+    expect(
+      await screen.findByText('seerr {"id":"1396","mediaType":"tv"}'),
+    ).toBeTruthy();
+    await goBack();
+    expect(screen.getByText(/^home /)).toBeTruthy();
+  });
+  test.each(["/(auth)/(tabs)/(search)/persons/p-7", "/(auth)/now-playing"])(
+    "returns to %s in a running app",
+    async (href) => {
+      await renderRouter({ ...routes }, { initialUrl: "/" });
+      await navigateTo(href);
+      await openLink(TVDB_LINK);
+      expect(await screen.findByText(/^seerr /)).toBeTruthy();
+      await goBack();
+      expect(
+        screen.getByText(
+          href.endsWith("now-playing") ? /^now playing / : /^person page .*p-7/,
+        ),
+      ).toBeTruthy();
+    },
+  );
+});
+
+test.each(["/(auth)/(tabs)/(search)", "/(auth)/(tabs)/(tv-settings)"])(
+  "opens setup without the More tab and returns to %s",
+  async (href) => {
+    api.mock.reset();
+    api.mock.onGet(ITEMS).reply(200, { Items: [] });
+    await renderRouter({ ...routes }, { initialUrl: "/" });
+    await navigateTo(href);
+    await openLink(TVDB_LINK);
+    await fireEvent.press(
+      await screen.findByText("provider_links.seerr_settings"),
+    );
+    expect(await screen.findByText(/^Seerr settings /)).toBeTruthy();
+    await goBack();
+    expect(screen).toHaveSegments(href.split("/").slice(1));
+  },
+);

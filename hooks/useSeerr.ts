@@ -409,11 +409,16 @@ export class SeerrApi {
       .then(({ data }) => data);
   }
 
-  async search(params: SearchParams): Promise<SearchResults> {
+  // `options` lets a caller stop the search, a provider-ID link's lookup.
+  async search(
+    params: SearchParams,
+    options?: { signal?: AbortSignal; timeout?: number },
+  ): Promise<SearchResults> {
     // Written by hand: axios would send a space as "+", which Seerr refuses.
     return this.axios
       ?.get<SearchResults>(
         `${Endpoints.API_V1}${Endpoints.SEARCH}?${seerrQueryString({ ...params })}`,
+        options,
       )
       .then(({ data }) => data);
   }
@@ -724,12 +729,11 @@ export const useSeerrImageCache = (client: SeerrApi | undefined) => {
   );
 };
 
-export const useSeerr = () => {
+/** Authenticated client without the public image settings query. */
+export const useSeerrSession = () => {
   const { settings, updateSettings } = useSettings();
   const [seerrUser, setSeerrUser] = useAtom(seerrUserAtom);
   const customHeadersVersion = useAtomValue(customHeadersVersionAtom);
-  const queryClient = useNetworkAwareQueryClient();
-
   const client = useMemo(() => {
     const cookies = storage.get<string[]>(SEERR_COOKIES_STORAGE_KEY);
     const apiKey = settings?.seerrApiKey;
@@ -750,6 +754,12 @@ export const useSeerr = () => {
     seerrUser,
     customHeadersVersion,
   ]);
+  return { client, seerrUser, setSeerrUser, updateSettings };
+};
+
+export const useSeerr = () => {
+  const { client, seerrUser, setSeerrUser, updateSettings } = useSeerrSession();
+  const queryClient = useNetworkAwareQueryClient();
   const seerrApi = useSeerrImageCache(client);
 
   const clearAllSeerrData = useCallback(async () => {

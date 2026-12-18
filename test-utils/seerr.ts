@@ -29,15 +29,19 @@ export const SEERR_USER = {
   settings: { discoverRegion: "US", locale: "en" },
 } as unknown as SeerrUser;
 
+type SeerrAnswer = { status?: number; data?: unknown } | undefined;
+
 /**
- * What a spec's adapter is asked, url and query included, and what it hands
- * back: undefined answers a 404, as a route the spec did not stub would.
+ * What a spec's adapter is asked, url, query and abort signal included, and
+ * what it hands back: undefined answers a 404, as a route the spec did not
+ * stub would. A promise holds the answer, as a slow server would.
  */
 export type SeerrReply = (asked: {
   method?: string;
   url?: string;
   params?: Record<string, unknown>;
-}) => { status?: number; data?: unknown } | undefined;
+  signal?: AbortSignal;
+}) => SeerrAnswer | Promise<SeerrAnswer>;
 
 /**
  * A real `SeerrApi` whose transport answers what the spec says, as the
@@ -47,10 +51,11 @@ export type SeerrReply = (asked: {
 export const makeSeerrApi = (reply: SeerrReply): SeerrApi => {
   const api = new SeerrApi("https://seerr.example");
   const adapter: AxiosAdapter = async (config) => {
-    const answered = reply({
+    const answered = await reply({
       method: config.method,
       url: config.url,
       params: config.params,
+      signal: config.signal as AbortSignal | undefined,
     });
     const status = answered ? (answered.status ?? 200) : 404;
     const response = {

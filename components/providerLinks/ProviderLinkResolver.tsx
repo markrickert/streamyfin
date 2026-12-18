@@ -19,9 +19,11 @@ import { Button } from "@/components/Button";
 import { Text } from "@/components/common/Text";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import useRouter from "@/hooks/useAppRouter";
+import { useSeerrSession } from "@/hooks/useSeerr";
 import { apiAtom, userAtom } from "@/providers/JellyfinProvider";
 import { accountKeyFor } from "@/utils/audiobooks/storage";
 import { findLibraryItem } from "@/utils/providerLinks/findLibraryItem";
+import { findSeerrTitles } from "@/utils/providerLinks/findSeerrTitles";
 import {
   isRootLinkRoute,
   linkTabGroupOf,
@@ -37,7 +39,14 @@ import { getTopShelfItemPath } from "@/utils/tvDiscovery/itemPath";
 
 const HOME = "/(auth)/(tabs)/(home)";
 
-type Status = "looking" | "miss" | "failed" | "session_changed";
+type Status =
+  | "looking"
+  | "not_found"
+  | "multiple_matches"
+  | "setup"
+  | "seerr_failed"
+  | "failed"
+  | "session_changed";
 
 /**
  * The screen a `streamyfin://open/<provider>/<id>` link lands on: it finds
@@ -66,6 +75,7 @@ export function ProviderLinkResolver({
   const routeKey = useRoute().key;
   const focused = useIsFocused();
   const route = useSegments() as readonly string[];
+  const { client: seerrApi } = useSeerrSession();
   const api = useAtomValue(apiAtom);
   const user = useAtomValue(userAtom);
   const userId = user?.Id;
@@ -79,6 +89,7 @@ export function ProviderLinkResolver({
   // The account the lookup started in. A ref: binding it must not restart
   // the lookup it binds.
   const boundRef = useRef<string | null>(null);
+  const activeLookup = useRef<AbortController | null>(null);
 
   const provider = parseProviderLink(segments)?.provider;
   const id = parseProviderLink(segments)?.id;
@@ -111,50 +122,81 @@ export function ProviderLinkResolver({
     // lookup: its late answer must not open a page over whatever the user is
     // on now. So does a new address of the same server, then asked again.
     const controller = new AbortController();
+    activeLookup.current = controller;
     setStatus("looking");
-    findLibraryItem({
-      api,
-      userId,
-      link: { provider, id },
-      signal: controller.signal,
-      pageSize,
-    }).then(
-      (result) => {
-        if (controller.signal.aborted) return;
+    setFound(undefined);
+    const { signal } = controller;
+    const library = { api, userId, signal, pageSize };
+    const link = { provider, id };
+    const resolve = async () => {
+      let result = await findLibraryItem({ ...library, link });
+      if (signal.aborted) return;
+      if (result.kind === "miss") {
+        if (!seerrApi) return setStatus("setup");
+        const titles = await findSeerrTitles({ seerrApi, link, signal }).catch(
+          () => null,
+        );
+        if (signal.aborted) return;
+        if (!titles) return setStatus("seerr_failed");
+        if (!titles.length) return setStatus("not_found");
+        if (titles.length > 1) return setStatus("multiple_matches");
+        const title = titles[0];
+        const tmdb = {
+          provider: "tmdb" as const,
+          id: String(title.id),
+          mediaType: title.mediaType,
+        };
+        result = await findLibraryItem({ ...library, link: tmdb });
+        if (signal.aborted) return;
         if (result.kind === "miss") {
-          setStatus("miss");
-          return;
+          return setFound({
+            page: `${HOME}/seerr/page?id=${tmdb.id}&mediaType=${tmdb.mediaType}`,
+            account,
+          });
         }
-        setFound({
-          page: getTopShelfItemPath({
-            id: result.item.Id,
-            type: result.item.Type,
-          }),
-          account,
-        });
-      },
-      () => {
-        if (!controller.signal.aborted) setStatus("failed");
-      },
-    );
+      }
+      setFound({
+        page: getTopShelfItemPath({
+          id: result.item.Id,
+          type: result.item.Type,
+        }),
+        account,
+      });
+    };
+    resolve().catch(() => {
+      if (!signal.aborted) setStatus("failed");
+    });
     return () => controller.abort();
-  }, [account, api, attempt, id, pageSize, provider, superseded, turn, userId]);
+  }, [
+    account,
+    api,
+    attempt,
+    id,
+    pageSize,
+    provider,
+    seerrApi,
+    superseded,
+    turn,
+    userId,
+  ]);
+
+  const overTheApp = isRootLinkRoute(route);
+  // Over the whole app, the title opens at the root as well: in a tab's
+  // stack it would close the screen the link opened over.
+  const pages = overTheApp
+    ? ROOT_LINK_PAGES
+    : `/(auth)/(tabs)/${linkTabGroupOf(route) ?? "(home)"}`;
 
   // The page opens while this screen shows: from under another screen, a
   // replace would take that one's place. Back to it, the page opens then.
   useEffect(() => {
     if (!found || found.account !== account || superseded || !focused) return;
-    // Over the whole app, the title opens at the root as well: in a tab's
-    // stack it would close the screen the link opened over.
-    const pages = isRootLinkRoute(route)
-      ? ROOT_LINK_PAGES
-      : `/(auth)/(tabs)/${linkTabGroupOf(route) ?? "(home)"}`;
     // Built from the server's answer at run time, so the typed routes cannot
     // check it. The page replaces this screen in its own tab's stack:
     // another tab's would leave the resolver under it, and Back would land
     // on it.
     router.replace(found.page.replace(HOME, pages) as Href);
-  }, [account, focused, found, route, router, superseded]);
+  }, [account, focused, found, pages, router, superseded]);
 
   // A newer link took over: Back from its title must not land here.
   useEffect(() => {
@@ -180,12 +222,14 @@ export function ProviderLinkResolver({
   }, []);
   // Over the whole app, the tabs are under this screen: dismiss to them. A
   // replace or a navigate would stack a second tab bar on top.
-  const overTheApp = isRootLinkRoute(route);
   const goHome = useCallback(
     () => (overTheApp ? router.dismissTo(HOME) : router.replace(HOME)),
     [overTheApp, router],
   );
-  const leave = useCallback(() => router.back(), [router]);
+  const leave = useCallback(() => {
+    activeLookup.current?.abort();
+    router.back();
+  }, [router]);
 
   if (!provider || !id) {
     return (
@@ -194,10 +238,28 @@ export function ProviderLinkResolver({
       </Message>
     );
   }
-  if (status === "miss") {
+  if (status === "not_found" || status === "multiple_matches") {
     return (
-      <Message title={t("provider_links.not_in_library")}>
+      <Message
+        title={
+          status === "not_found"
+            ? t("provider_links.not_found")
+            : t("provider_links.multiple_matches")
+        }
+      >
         <Action label={t("provider_links.go_home")} onPress={goHome} primary />
+      </Message>
+    );
+  }
+  if (status === "setup") {
+    return (
+      <Message title={t("provider_links.seerr_not_set_up")}>
+        <Action
+          label={t("provider_links.seerr_settings")}
+          onPress={() => router.replace(`${pages}/seerr/settings` as Href)}
+          primary
+        />
+        <Action label={t("provider_links.go_home")} onPress={goHome} />
       </Message>
     );
   }
@@ -209,9 +271,15 @@ export function ProviderLinkResolver({
       </Message>
     );
   }
-  if (status === "failed") {
+  if (status === "failed" || status === "seerr_failed") {
     return (
-      <Message title={t("provider_links.lookup_failed")}>
+      <Message
+        title={
+          status === "failed"
+            ? t("provider_links.lookup_failed")
+            : t("provider_links.seerr_failed")
+        }
+      >
         <Action label={t("provider_links.retry")} onPress={retry} primary />
         <Action label={t("common.cancel")} onPress={leave} />
       </Message>
