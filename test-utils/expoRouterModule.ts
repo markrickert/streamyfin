@@ -6,7 +6,10 @@ import { expoRouterModule, router } from "./expoRouter";
 export const {
   useRouter,
   useSegments,
+  usePathname,
   useNavigation,
+  useRoute,
+  useIsFocused,
   useLocalSearchParams,
   useGlobalSearchParams,
   useFocusEffect,

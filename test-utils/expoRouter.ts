@@ -22,7 +22,9 @@ const navigation = {
   addListener: () => () => {},
   getState: () => ({ routes: [] }),
   reset: () => {},
+  dispatch: () => {},
 };
+const route = { key: "screen-1", name: "screen", params: {} };
 
 /**
  * An `expo-router` module double for perf scenarios: a screen rendered on its
@@ -32,7 +34,10 @@ const navigation = {
 export const expoRouterModule = {
   useRouter: () => router,
   useSegments: () => ["(auth)", "(tabs)"],
+  usePathname: () => "/",
   useNavigation: () => navigation,
+  useRoute: () => route,
+  useIsFocused: () => true,
   useLocalSearchParams: () => ({}),
   useGlobalSearchParams: () => ({}),
   useFocusEffect: (callback: () => undefined | (() => void)) => {

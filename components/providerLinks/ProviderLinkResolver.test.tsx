@@ -61,8 +61,9 @@ const pageOf = (config: { url?: string }) => {
 };
 
 /** Answers the lookup's pages from a catalog, as the server would. */
-const serveCatalog = (catalog: Item[]) => {
-  api.mock.onGet(ITEMS).reply((config) => {
+const serveCatalog = (catalog: Item[]) => serveCatalogOn(api, catalog);
+function serveCatalogOn(server: ReturnType<typeof makeApi>, catalog: Item[]) {
+  server.mock.onGet(ITEMS).reply((config) => {
     const { startIndex, limit, types } = pageOf(config);
     const visible = catalog.filter((item) => types.includes(item.Type));
     return [
@@ -73,17 +74,35 @@ const serveCatalog = (catalog: Item[]) => {
       },
     ];
   });
-};
+}
 
-const renderResolver = async (link: string[] | string | undefined) => {
+const USER = { Id: "user-1", ServerId: "server-1" };
+
+const sessionStore = () => {
   const store = createStore();
   store.set(apiAtom, api as never);
-  store.set(userAtom, { Id: "user-1" } as never);
-  return render(
+  store.set(userAtom, USER as never);
+  return store;
+};
+
+const renderResolver = async (
+  link: string[] | string | undefined,
+  store = sessionStore(),
+) =>
+  render(
     <Provider store={store}>
       <ProviderLinkResolver link={link} pageSize={2} />
     </Provider>,
   );
+
+/** A reply the spec answers later, as a slow server would. */
+const held = () => {
+  let answer: (reply: [number, unknown]) => void = () => {};
+  const reply = () =>
+    new Promise<[number, unknown]>((resolve) => {
+      answer = resolve;
+    });
+  return { reply, answer: (value: [number, unknown]) => answer(value) };
 };
 
 beforeEach(() => {
@@ -340,5 +359,126 @@ describe("a malformed link", () => {
     expect(await screen.findByText("provider_links.invalid")).toBeTruthy();
     expect(api.mock.history.get).toHaveLength(0);
     expect(appRouter.replace).not.toHaveBeenCalled();
+  });
+});
+
+describe("a session change during a lookup", () => {
+  test.each([
+    ["another account", { Id: "user-2", ServerId: "server-1" }],
+    ["another server", { Id: "user-1", ServerId: "server-2" }],
+  ])(
+    "to %s cancels it, and its late answer opens nothing",
+    async (_case, next) => {
+      const reply = held();
+      api.mock.onGet(ITEMS).reply(reply.reply);
+      const nextApi = makeApi();
+      serveCatalogOn(nextApi, [movie("m-9", "tt0133093")]);
+      const store = sessionStore();
+      await renderResolver(["imdb", "tt0133093"], store);
+      await waitFor(() => expect(api.mock.history.get).toHaveLength(1));
+
+      await act(async () => {
+        store.set(apiAtom, nextApi as never);
+        store.set(userAtom, next as never);
+      });
+      await act(async () => {
+        reply.answer([200, { Items: [movie("m-1", "tt0133093")] }]);
+      });
+
+      expect(
+        await screen.findByText("provider_links.session_changed"),
+      ).toBeTruthy();
+      expect(api.mock.history.get[0].signal?.aborted).toBe(true);
+      expect(nextApi.mock.history.get).toHaveLength(0);
+      expect(appRouter.replace).not.toHaveBeenCalled();
+
+      // Asked to, it looks the title up again, in the session now active.
+      await fireEvent.press(screen.getByText("provider_links.retry"));
+      await waitFor(() =>
+        expect(appRouter.replace).toHaveBeenCalledWith(
+          `${HOME}/items/page?id=m-9`,
+        ),
+      );
+      expect(
+        new URL(
+          nextApi.mock.history.get[0].url ?? "",
+          "https://x",
+        ).searchParams.get("userId"),
+      ).toBe(next.Id);
+    },
+  );
+
+  // The same account on the same server, reached at another address (home
+  // network, the address migration): the lookup starts over there.
+  test("looks again when only the server's address changed", async () => {
+    const reply = held();
+    api.mock.onGet(ITEMS).reply(reply.reply);
+    const movedApi = makeApi();
+    serveCatalogOn(movedApi, [movie("m-1", "tt0133093")]);
+    const store = sessionStore();
+    await renderResolver(["imdb", "tt0133093"], store);
+    await waitFor(() => expect(api.mock.history.get).toHaveLength(1));
+
+    await act(async () => {
+      store.set(apiAtom, movedApi as never);
+      store.set(userAtom, { ...USER, Name: "refreshed" } as never);
+    });
+
+    await waitFor(() =>
+      expect(appRouter.replace).toHaveBeenCalledWith(
+        `${HOME}/items/page?id=m-1`,
+      ),
+    );
+    expect(api.mock.history.get[0].signal?.aborted).toBe(true);
+    expect(screen.queryByText("provider_links.session_changed")).toBeNull();
+  });
+});
+
+describe("a newer link", () => {
+  test("ends the lookup of an older one, whose late answer opens nothing", async () => {
+    const imdb = held();
+    api.mock
+      .onGet(ITEMS)
+      .reply((config) =>
+        pageOf(config).types.includes("Movie")
+          ? imdb.reply()
+          : [200, { Items: [series("s-1", { Tvdb: "121361" })] }],
+      );
+    const store = sessionStore();
+    await renderResolver(["imdb", "tt0133093"], store);
+    await waitFor(() => expect(api.mock.history.get).toHaveLength(1));
+
+    await renderResolver(["tvdb", "121361"], store);
+    await waitFor(() =>
+      expect(appRouter.replace).toHaveBeenCalledWith(`${HOME}/series/s-1`),
+    );
+    expect(api.mock.history.get[0].signal?.aborted).toBe(true);
+
+    await act(async () => {
+      imdb.answer([200, { Items: [movie("m-1", "tt0133093")] }]);
+    });
+    expect(appRouter.replace.mock.calls).toEqual([[`${HOME}/series/s-1`]]);
+  });
+
+  test("leaves an older lookup alone when it is malformed", async () => {
+    serveCatalog([movie("m-1", "tt0133093")]);
+    const store = sessionStore();
+    const reply = held();
+    api.mock.reset();
+    api.mock.onGet(ITEMS).reply(reply.reply);
+    await renderResolver(["imdb", "tt0133093"], store);
+    await waitFor(() => expect(api.mock.history.get).toHaveLength(1));
+
+    await renderResolver(["imdb", "nm0000206"], store);
+    await act(async () => {
+      reply.answer([200, { Items: [movie("m-1", "tt0133093")] }]);
+    });
+
+    await waitFor(() =>
+      expect(appRouter.replace).toHaveBeenCalledWith(
+        `${HOME}/items/page?id=m-1`,
+      ),
+    );
+    expect(api.mock.history.get[0].signal?.aborted).toBe(false);
   });
 });

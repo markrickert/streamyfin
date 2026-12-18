@@ -9,6 +9,7 @@ import { Provider as JotaiProvider } from "jotai";
 import type { ReactNode } from "react";
 import { SIGN_OUT_SESSION_END_TIMEOUT_MS } from "@/constants/Jellyfin";
 import { PUSH_DEVICE_PATH } from "@/constants/Notifications";
+import { redirectForAuth } from "@/hooks/useProtectedRoute";
 import { router } from "@/test-utils/expoRouter";
 import { clearMmkv } from "@/test-utils/mmkv";
 import { clearSecureStore, secureStoreValues } from "@/test-utils/secureStore";
@@ -29,11 +30,7 @@ import {
   updateServerLocalConfig,
 } from "@/utils/secureCredentials";
 import { store } from "@/utils/store";
-import {
-  JellyfinProvider,
-  redirectForAuth,
-  useJellyfin,
-} from "./JellyfinProvider";
+import { JellyfinProvider, useJellyfin } from "./JellyfinProvider";
 
 // The provider's own decisions stay real; what it reads settings and Seerr
 // through is replaced, as neither has a say in a sign-out.

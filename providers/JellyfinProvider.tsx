@@ -4,7 +4,6 @@ import type { UserDto } from "@jellyfin/sdk/lib/generated-client/models";
 import { getAuthenticationApi, getUserApi } from "@jellyfin/sdk/lib/utils/api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
-import { useSegments } from "expo-router";
 import { atom, useAtom } from "jotai";
 import type React from "react";
 import {
@@ -24,14 +23,13 @@ import {
   PUSH_DEVICE_PATH,
   PUSH_REGISTRATION_TIMEOUT_MS,
 } from "@/constants/Notifications";
-import useRouter from "@/hooks/useAppRouter";
+import { useProtectedRoute } from "@/hooks/useProtectedRoute";
 import {
   type QuickConnectStatus,
   useQuickConnect,
 } from "@/hooks/useQuickConnect";
 import { SeerrApi, useSeerr } from "@/hooks/useSeerr";
 import { apiAtom, userAtom } from "@/utils/atoms/api";
-import { releaseLaunchScreen } from "@/utils/atoms/launch";
 import { settingsAtom, useSettings } from "@/utils/atoms/settings";
 import {
   getIntegrationHeaders,
@@ -1321,51 +1319,6 @@ export const useJellyfin = (): JellyfinContextValue => {
     throw new Error("useJellyfin must be used within a JellyfinProvider");
   return context;
 };
-
-/**
- * Decides whether the current route matches the sign-in state. Returned by
- * `useProtectedRoute` so the splash screen stays up until any launch redirect
- * has landed on the right screen.
- */
-export function redirectForAuth(
-  user: UserDto | null,
-  segments: readonly string[],
-): "/login" | "/(auth)/(tabs)/(home)/" | null {
-  const inAuthGroup = segments.length > 1 && segments[0] === "(auth)";
-  const isTopShelfLaunchRoute = segments[0] === "topshelf";
-
-  if (!user?.Id && inAuthGroup) {
-    return "/login";
-  }
-  if (user?.Id && !inAuthGroup && !isTopShelfLaunchRoute) {
-    return "/(auth)/(tabs)/(home)/";
-  }
-  return null;
-}
-
-function useProtectedRoute(user: UserDto | null, loaded = false) {
-  const segments = useSegments() as readonly string[];
-  const router = useRouter();
-  const splashHiddenRef = useRef(false);
-
-  useEffect(() => {
-    // Wait for Expo Router's initial state to resolve. The `/` route matches
-    // the tabs index with segments ["(auth)", "(tabs)"].
-    if (!loaded || segments.length === 0) return;
-
-    const target = redirectForAuth(user, segments);
-    if (target) {
-      router.replace(target);
-      return;
-    }
-
-    // TabsIndexGate renders a redirect in place of the navigator at the tabs index.
-    if (!splashHiddenRef.current && segments.at(-1) !== "(tabs)") {
-      splashHiddenRef.current = true;
-      releaseLaunchScreen();
-    }
-  }, [user, segments, loaded, router]);
-}
 
 export function getTokenFromStorage(): string | null {
   return storage.getString("token") || null;

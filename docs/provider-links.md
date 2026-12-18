@@ -57,7 +57,25 @@ screen showing at that moment.
   failed: the SDK's client sets no timeout of its own.
 - **Searching**: Cancel leaves the screen, and a lookup that is left opens nothing.
 
-A signed-out link goes to sign-in and is not carried through it yet.
+## Sign-in and session changes
+
+- **Cold launch**: the resolver waits for the stored session to be restored, and looks
+  the title up in it without showing the login screen.
+- **Signed out**: the auth guard (`hooks/useProtectedRoute.ts`) holds the link as it sends
+  the user to sign in (`utils/providerLinks/pendingLink.ts`). Whichever account completes
+  sign-in, the guard opens the resolver in Home's stack in place of Home, so Back from the
+  title goes Home. A link tapped on the login screen is held the same way. The held link
+  opens once. A newer valid link replaces it, and a malformed one leaves it as it is.
+- **Signed out from a lookup**: the lookup belonged to that session. It is not held, and
+  the next sign-in lands on Home.
+- **Two links in a row**: a newer valid link ends the older lookup and takes that
+  resolver out of its stack, so a late answer opens nothing and Back skips it. A
+  malformed link names no title and leaves the older lookup running. A title found while
+  another screen covers its resolver opens when the user goes back to it.
+- **Account or server change**: a lookup belongs to the account and server it started in
+  (`accountKeyFor`, the server id and the user id). Changing either cancels it, and says
+  so with Retry, which looks the title up in the session now active. A new address for
+  the same server (the home network, the address migration) starts it again there.
 
 ## How the search works
 

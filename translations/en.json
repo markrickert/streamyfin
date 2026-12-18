@@ -1733,6 +1733,7 @@
     "invalid": "This link does not name an IMDb title or a TVDB series",
     "not_in_library": "This title is not in your library",
     "lookup_failed": "Your library could not be searched",
+    "session_changed": "The account or server changed, so this link was not opened",
     "retry": "Retry",
     "go_home": "Go to Home"
   }

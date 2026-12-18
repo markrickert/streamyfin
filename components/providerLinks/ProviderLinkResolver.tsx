@@ -1,6 +1,18 @@
-import { type Href, useSegments } from "expo-router";
+import {
+  type Href,
+  useIsFocused,
+  useNavigation,
+  useRoute,
+  useSegments,
+} from "expo-router";
 import { useAtomValue } from "jotai";
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Platform, View } from "react-native";
 import { Button } from "@/components/Button";
@@ -8,6 +20,7 @@ import { Text } from "@/components/common/Text";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import useRouter from "@/hooks/useAppRouter";
 import { apiAtom, userAtom } from "@/providers/JellyfinProvider";
+import { accountKeyFor } from "@/utils/audiobooks/storage";
 import { findLibraryItem } from "@/utils/providerLinks/findLibraryItem";
 import {
   isRootLinkRoute,
@@ -15,11 +28,16 @@ import {
   ROOT_LINK_PAGES,
 } from "@/utils/providerLinks/linkRoute";
 import { parseProviderLink } from "@/utils/providerLinks/parse";
+import {
+  claimProviderLink,
+  newestProviderLink,
+  subscribeNewestProviderLink,
+} from "@/utils/providerLinks/pendingLink";
 import { getTopShelfItemPath } from "@/utils/tvDiscovery/itemPath";
 
 const HOME = "/(auth)/(tabs)/(home)";
 
-type Status = "looking" | "miss" | "failed";
+type Status = "looking" | "miss" | "failed" | "session_changed";
 
 /**
  * The screen a `streamyfin://open/<provider>/<id>` link lands on: it finds
@@ -28,7 +46,11 @@ type Status = "looking" | "miss" | "failed";
  * under it (the Home stack's anchor); a link in a running app opens in the
  * tab on screen, over the screen it interrupted, or over the whole app
  * (app/(auth)/linked/) from any other signed-in screen, which Back then
- * returns to. docs/provider-links.md documents the links.
+ * returns to. Signed out, the auth guard carries the link through sign-in.
+ *
+ * The lookup belongs to the account and server it started in, and to the
+ * newest link: a session change cancels it, a newer link ends it and takes
+ * this screen out of the stack. docs/provider-links.md documents the links.
  */
 export function ProviderLinkResolver({
   link: segments,
@@ -40,26 +62,54 @@ export function ProviderLinkResolver({
 }) {
   const { t } = useTranslation();
   const router = useRouter();
+  const navigation = useNavigation();
+  const routeKey = useRoute().key;
+  const focused = useIsFocused();
   const route = useSegments() as readonly string[];
-  // Over the whole app, the title opens at the root as well: in a tab's
-  // stack it would close the screen the link opened over.
-  const pages = isRootLinkRoute(route)
-    ? ROOT_LINK_PAGES
-    : `/(auth)/(tabs)/${linkTabGroupOf(route) ?? "(home)"}`;
   const api = useAtomValue(apiAtom);
-  const userId = useAtomValue(userAtom)?.Id;
+  const user = useAtomValue(userAtom);
+  const userId = user?.Id;
+  // The session's identity: the server's id and the user's, whatever address
+  // the server is reached at.
+  const account = accountKeyFor(user);
   const [status, setStatus] = useState<Status>("looking");
   const [attempt, setAttempt] = useState(0);
+  // The title's page, with the account it was found for.
+  const [found, setFound] = useState<{ page: string; account: string }>();
+  // The account the lookup started in. A ref: binding it must not restart
+  // the lookup it binds.
+  const boundRef = useRef<string | null>(null);
 
   const provider = parseProviderLink(segments)?.provider;
   const id = parseProviderLink(segments)?.id;
 
+  // A valid link takes over from every one before it; a malformed one names
+  // no title, and leaves an older lookup alone.
+  const [turn, setTurn] = useState<number>();
+  useEffect(() => {
+    if (provider && id) setTurn(claimProviderLink());
+  }, [id, provider]);
+  const newest = useSyncExternalStore(
+    subscribeNewestProviderLink,
+    newestProviderLink,
+  );
+  const superseded = turn !== undefined && turn !== newest;
+
   useEffect(() => {
     // Signed out, the auth guard takes the app to the login screen.
-    if (!provider || !id || !api || !userId) return;
+    if (!provider || !id || !api || !userId || !account) return;
+    if (turn === undefined || superseded) return;
+    // Bound to another session: cancelled. Only Retry starts it again.
+    if (boundRef.current !== null && boundRef.current !== account) {
+      setFound(undefined);
+      setStatus("session_changed");
+      return;
+    }
+    boundRef.current = account;
 
-    // Leaving the screen, a new session or a retry ends this lookup: its
-    // late answer must not open a page over whatever the user is on now.
+    // Leaving the screen, a new session, a newer link or a retry ends this
+    // lookup: its late answer must not open a page over whatever the user is
+    // on now. So does a new address of the same server, then asked again.
     const controller = new AbortController();
     setStatus("looking");
     findLibraryItem({
@@ -75,27 +125,62 @@ export function ProviderLinkResolver({
           setStatus("miss");
           return;
         }
-        // Built from the server's answer at run time, so the typed routes
-        // cannot check it. The page replaces this screen in its own tab's
-        // stack: another tab's would leave the resolver under it, and Back
-        // would land on it.
-        const page = getTopShelfItemPath({
-          id: result.item.Id,
-          type: result.item.Type,
-        }).replace(HOME, pages);
-        router.replace(page as Href);
+        setFound({
+          page: getTopShelfItemPath({
+            id: result.item.Id,
+            type: result.item.Type,
+          }),
+          account,
+        });
       },
       () => {
         if (!controller.signal.aborted) setStatus("failed");
       },
     );
     return () => controller.abort();
-  }, [api, attempt, id, pageSize, pages, provider, router, userId]);
+  }, [account, api, attempt, id, pageSize, provider, superseded, turn, userId]);
 
-  const retry = useCallback(() => setAttempt((count) => count + 1), []);
+  // The page opens while this screen shows: from under another screen, a
+  // replace would take that one's place. Back to it, the page opens then.
+  useEffect(() => {
+    if (!found || found.account !== account || superseded || !focused) return;
+    // Over the whole app, the title opens at the root as well: in a tab's
+    // stack it would close the screen the link opened over.
+    const pages = isRootLinkRoute(route)
+      ? ROOT_LINK_PAGES
+      : `/(auth)/(tabs)/${linkTabGroupOf(route) ?? "(home)"}`;
+    // Built from the server's answer at run time, so the typed routes cannot
+    // check it. The page replaces this screen in its own tab's stack:
+    // another tab's would leave the resolver under it, and Back would land
+    // on it.
+    router.replace(found.page.replace(HOME, pages) as Href);
+  }, [account, focused, found, route, router, superseded]);
+
+  // A newer link took over: Back from its title must not land here.
+  useEffect(() => {
+    if (!superseded) return;
+    const state = navigation.getState();
+    const at = state?.routes.findIndex((entry) => entry.key === routeKey);
+    if (!state || at === undefined || at < 0 || state.routes.length < 2) {
+      return;
+    }
+    navigation.dispatch({
+      type: "RESET",
+      payload: {
+        ...state,
+        routes: state.routes.filter((entry) => entry.key !== routeKey),
+        index: Math.max(0, state.index - (at <= state.index ? 1 : 0)),
+      },
+    });
+  }, [navigation, routeKey, superseded]);
+
+  const retry = useCallback(() => {
+    boundRef.current = null;
+    setAttempt((count) => count + 1);
+  }, []);
   // Over the whole app, the tabs are under this screen: dismiss to them. A
   // replace or a navigate would stack a second tab bar on top.
-  const overTheApp = pages === ROOT_LINK_PAGES;
+  const overTheApp = isRootLinkRoute(route);
   const goHome = useCallback(
     () => (overTheApp ? router.dismissTo(HOME) : router.replace(HOME)),
     [overTheApp, router],
@@ -113,6 +198,14 @@ export function ProviderLinkResolver({
     return (
       <Message title={t("provider_links.not_in_library")}>
         <Action label={t("provider_links.go_home")} onPress={goHome} primary />
+      </Message>
+    );
+  }
+  if (status === "session_changed") {
+    return (
+      <Message title={t("provider_links.session_changed")}>
+        <Action label={t("provider_links.retry")} onPress={retry} primary />
+        <Action label={t("provider_links.go_home")} onPress={goHome} />
       </Message>
     );
   }
