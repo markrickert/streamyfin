@@ -13,7 +13,7 @@ import {
 import { Text } from "@/components/common/Text";
 import { TVOptionCard } from "@/components/tv/TVOptionCard";
 import { TV_PANEL_BACKING } from "@/constants/Colors";
-import { getTVSheetCardLayout } from "@/constants/TVSheet";
+import { getTVSheetCardLayout, TVSheetCard } from "@/constants/TVSheet";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import { useTVBackPress } from "@/hooks/useTVBackPress";
 import type {
@@ -29,7 +29,10 @@ const PANEL_WIDTH = scaleSize(560);
 const EDGE_PADDING = scaleSize(48);
 const CARD_GAP = scaleSize(12);
 const LIST_PADDING = scaleSize(20);
-const OPTION_CARD = { width: scaleSize(160), height: scaleSize(75) };
+const OPTION_CARD = {
+  width: scaleSize(TVSheetCard.width),
+  height: scaleSize(TVSheetCard.minHeight),
+};
 // A group's card carries its label and what it is set to.
 const GROUP_CARD = { width: scaleSize(260), height: scaleSize(96) };
 const COMPACT_CARD = { width: scaleSize(72), height: scaleSize(64) };
@@ -190,6 +193,13 @@ export const TVLibrarySheet: React.FC<Props> = ({
 
   const isRight = placement === "right";
   const isCompact = !!openGroup?.compact;
+  const compactSize = {
+    ...COMPACT_CARD,
+    width: Math.max(
+      COMPACT_CARD.width,
+      getTVSheetCardLayout(typography.callout).compactWidth,
+    ),
+  };
   const size = isRight
     ? {
         width: PANEL_WIDTH - 2 * EDGE_PADDING,
@@ -266,7 +276,7 @@ export const TVLibrarySheet: React.FC<Props> = ({
             {isCompact ? (
               <View key={level.group} style={styles.grid}>
                 {cards.map((card, index) =>
-                  renderCard(card, index, COMPACT_CARD),
+                  renderCard(card, index, compactSize),
                 )}
               </View>
             ) : (

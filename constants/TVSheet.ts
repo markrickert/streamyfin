@@ -27,6 +27,11 @@ export const TVSheetTiming = {
 /** Design units at 1920×1080. Card props themselves use scaled layout units. */
 export const TVSheetCard = {
   width: 160,
+  subtitleWidth: 180,
+  subtitleMinHeight: 80,
+  checkmarkSize: 26,
+  checkmarkGap: 8,
+  compactLabelEms: 2,
   minHeight: 75,
   labelLines: 4,
   lineHeightRatio: 1.3,
@@ -46,6 +51,11 @@ export const getTVSheetCardLayout = (
   const borderWidth = scaleSize(TVSheetCard.border);
   const subtitleGap = scaleSize(TVSheetCard.subtitleGap);
   return {
+    // Letter-jump cards still need a glyph beside the selected indicator.
+    compactWidth:
+      2 * (padding + borderWidth) +
+      scaleSize(TVSheetCard.checkmarkSize + TVSheetCard.checkmarkGap) +
+      fontSize * TVSheetCard.compactLabelEms,
     lineHeight,
     padding,
     borderWidth,

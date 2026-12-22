@@ -16,9 +16,10 @@ import { TVSheetTiming } from "@/constants/TVSheet";
 import { useTVSubtitleModal } from "@/hooks/useTVSubtitleModal";
 import { store } from "@/utils/store";
 
-jest.mock("@/providers/InactivityProvider", () => ({
-  useInactivity: () => ({ resetInactivityTimer: jest.fn() }),
-}));
+jest.mock(
+  "@/providers/InactivityProvider",
+  () => jest.requireActual("@/test-utils/stubModules").inactivityModule,
+);
 
 /** What reached the router and the caller, in order. */
 const mockCalls: string[] = [];

@@ -24,7 +24,7 @@ import { Text } from "@/components/common/Text";
 import { TVTabButton, useTVFocusAnimation } from "@/components/tv";
 import { TVOptionCard } from "@/components/tv/TVOptionCard";
 import type { Track } from "@/components/video-player/controls/types";
-import { TVSheetTiming } from "@/constants/TVSheet";
+import { TVSheetCard, TVSheetTiming } from "@/constants/TVSheet";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import useRouter from "@/hooks/useAppRouter";
 import {
@@ -62,8 +62,8 @@ const TVTrackCard = React.forwardRef<
       selected={selected}
       hasTVPreferredFocus={hasTVPreferredFocus}
       onPress={onPress}
-      width={scaleSize(180)}
-      height={scaleSize(80)}
+      width={scaleSize(TVSheetCard.subtitleWidth)}
+      height={scaleSize(TVSheetCard.subtitleMinHeight)}
     />
   );
 });
@@ -85,8 +85,8 @@ const LanguageCard = React.forwardRef<
     selected={selected}
     hasTVPreferredFocus={hasTVPreferredFocus}
     onPress={onPress}
-    width={scaleSize(180)}
-    height={scaleSize(80)}
+    width={scaleSize(TVSheetCard.subtitleWidth)}
+    height={scaleSize(TVSheetCard.subtitleMinHeight)}
   />
 ));
 

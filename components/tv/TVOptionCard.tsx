@@ -99,10 +99,10 @@ export const TVOptionCard = React.forwardRef<ViewInstance, TVOptionCardProps>(
             {selected && (
               <Ionicons
                 name='checkmark'
-                size={scaleSize(26)}
+                size={scaleSize(TVSheetCard.checkmarkSize)}
                 color='rgba(255,255,255,0.8)'
                 style={{
-                  marginLeft: scaleSize(8),
+                  marginLeft: scaleSize(TVSheetCard.checkmarkGap),
                   flexShrink: 0,
                   opacity: focused ? 0 : 1,
                 }}

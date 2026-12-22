@@ -1,10 +1,14 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Provider } from "jotai";
 import { StyleSheet } from "react-native";
-import type { TestInstance } from "test-renderer";
 import TVOptionModal from "@/app/(auth)/tv-option-modal";
+import { TVLibrarySheet } from "@/components/library/TVLibrarySheet";
 import { TVOptionSelector } from "@/components/tv/TVOptionSelector";
 import { TVSheetTiming } from "@/constants/TVSheet";
+import {
+  sheetCardStyle as cardStyle,
+  sheetList,
+} from "@/test-utils/tvSheetLayout";
 import { settingsAtom, TVTypographyScale } from "@/utils/atoms/settings";
 import { tvOptionModalAtom } from "@/utils/atoms/tvOptionModal";
 import { store } from "@/utils/store";
@@ -12,20 +16,13 @@ import { store } from "@/utils/store";
 jest.mock("@/components/tv", () => ({
   TVOptionCard: jest.requireActual("@/components/tv/TVOptionCard").TVOptionCard,
 }));
-jest.mock("@/providers/InactivityProvider", () => ({
-  useInactivity: () => ({ resetInactivityTimer: jest.fn() }),
-}));
-
-// Observe the card's layout contract; Jest does not perform native text layout.
-const cardStyle = (label: string) => {
-  let node: TestInstance | null = screen.getByText(label);
-  while (node) {
-    const style = StyleSheet.flatten(node.props.style);
-    if (style?.width && (style.height || style.minHeight)) return style;
-    node = node.parent;
-  }
-  throw new Error(`No card around ${label}`);
-};
+jest.mock(
+  "@/providers/InactivityProvider",
+  () => jest.requireActual("@/test-utils/stubModules").inactivityModule,
+);
+jest.mock("@expo/vector-icons", () =>
+  jest.requireActual("@/test-utils/tvSheetLayout").sheetIconsModule(),
+);
 
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => {
@@ -63,8 +60,35 @@ test.each(Object.values(TVTypographyScale))(
       screen.getByText(options[0].label).props.style,
     );
     const card = cardStyle(options[0].label);
-    // Five lines need at least five font ems even before leading and padding.
-    expect(card.height ?? card.minHeight).toBeGreaterThan(text.fontSize * 5);
+    const subtitle = screen.getByText("Additional detail");
+    const subtitleStyle = StyleSheet.flatten(subtitle.props.style);
+    expect(screen.getByText(options[0].label).props).toMatchObject({
+      numberOfLines: 4,
+      ellipsizeMode: "tail",
+    });
+    expect(subtitle.props).toMatchObject({
+      numberOfLines: 1,
+      ellipsizeMode: "tail",
+    });
+    const usableHeight =
+      card.height - 2 * (card.paddingVertical + card.borderWidth);
+    expect(usableHeight).toBeGreaterThanOrEqual(
+      4 * text.lineHeight + subtitleStyle.lineHeight + subtitleStyle.marginTop,
+    );
+    await fireEvent(screen.getByText(options[0].label), "focus");
+    expect(cardStyle(options[0].label)).toMatchObject({
+      width: card.width,
+      height: card.height,
+    });
+    expect(
+      StyleSheet.flatten(screen.getByLabelText("checkmark").props.style)
+        .opacity,
+    ).toBe(0);
+    await fireEvent(screen.getByText(options[0].label), "blur");
+    expect(
+      StyleSheet.flatten(screen.getByLabelText("checkmark").props.style)
+        .opacity,
+    ).toBe(1);
     expect(card.height ?? card.minHeight).toBe(
       cardStyle("Short").height ?? cardStyle("Short").minHeight,
     );
@@ -123,9 +147,7 @@ test("virtualized choices retain matching scroll geometry after text grows", asy
     </Provider>,
   );
   await act(async () => jest.advanceTimersByTime(TVSheetTiming.contentDelayMs));
-  let list: TestInstance | null = screen.getByText("Option 40");
-  while (list && !list.props.getItemLayout) list = list.parent;
-  if (!list) throw new Error("Missing virtualized list geometry");
+  const list = sheetList("Option 40");
   const gap = StyleSheet.flatten(list.props.contentContainerStyle).gap;
   const width = cardStyle("Option 40").width;
   expect(list.props.initialScrollIndex).toBe(40);
@@ -133,5 +155,84 @@ test("virtualized choices retain matching scroll geometry after text grows", asy
     index: 40,
     length: width + gap,
     offset: 40 * (width + gap),
+  });
+});
+
+test("selected letter cards leave room for a wide glyph and their indicator", async () => {
+  store.set(settingsAtom, { tvTypographyScale: TVTypographyScale.ExtraLarge });
+  await render(
+    <Provider store={store}>
+      <TVLibrarySheet
+        placement='bottom'
+        onClose={jest.fn()}
+        sheet={{
+          title: "Letters",
+          groups: [
+            {
+              key: "letters",
+              label: "Letters",
+              summary: "W",
+              compact: true,
+              options: [
+                { label: "W", value: "W", selected: true },
+                { label: "X", value: "X", selected: false },
+              ],
+              onSelect: jest.fn(),
+            },
+          ],
+        }}
+      />
+    </Provider>,
+  );
+  const card = cardStyle("W");
+  const icon = StyleSheet.flatten(
+    screen.getByLabelText("checkmark").props.style,
+  );
+  const font = StyleSheet.flatten(screen.getByText("W").props.style).fontSize;
+  expect(
+    card.width -
+      2 * (card.paddingHorizontal + card.borderWidth) -
+      icon.width -
+      icon.marginLeft,
+  ).toBeGreaterThanOrEqual(font);
+  expect(cardStyle("X").width).toBe(card.width);
+  await fireEvent(screen.getByText("W"), "focus");
+  expect(cardStyle("W").width).toBe(card.width);
+});
+
+test("right-side library scrolling uses the enlarged card height", async () => {
+  store.set(settingsAtom, { tvTypographyScale: TVTypographyScale.ExtraLarge });
+  const items = Array.from({ length: 80 }, (_, index) => ({
+    label: `Language ${index}`,
+    value: String(index),
+    selected: index === 40,
+  }));
+  await render(
+    <Provider store={store}>
+      <TVLibrarySheet
+        placement='right'
+        onClose={jest.fn()}
+        sheet={{
+          title: "Languages",
+          groups: [
+            {
+              key: "languages",
+              label: "Languages",
+              summary: "Language 40",
+              options: items,
+              onSelect: jest.fn(),
+            },
+          ],
+        }}
+      />
+    </Provider>,
+  );
+  const list = sheetList("Language 40");
+  const gap = StyleSheet.flatten(list.props.contentContainerStyle).gap;
+  const height = cardStyle("Language 40").height;
+  expect(list.props.getItemLayout(items, 40)).toEqual({
+    index: 40,
+    length: height + gap,
+    offset: 40 * (height + gap),
   });
 });
