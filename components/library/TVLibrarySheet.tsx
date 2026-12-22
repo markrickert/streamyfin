@@ -194,27 +194,27 @@ export const TVLibrarySheet: React.FC<Props> = ({
 
   const isRight = placement === "right";
   const isCompact = !!openGroup?.compact;
-  const compactSize = {
-    ...COMPACT_CARD,
-    width: Math.max(
-      COMPACT_CARD.width,
-      getTVSheetCardLayout(typography.callout).compactWidth,
-    ),
-  };
-  const size = isRight
-    ? {
-        width: PANEL_WIDTH - 2 * EDGE_PADDING,
-        height: openGroup ? ROW_HEIGHT : GROUP_CARD.height,
-      }
-    : openGroup
-      ? OPTION_CARD
-      : GROUP_CARD;
+  let size = openGroup ? OPTION_CARD : GROUP_CARD;
+  if (isCompact) {
+    size = {
+      ...COMPACT_CARD,
+      width: Math.max(
+        COMPACT_CARD.width,
+        getTVSheetCardLayout(typography.callout).compactWidth,
+      ),
+    };
+  } else if (isRight) {
+    size = {
+      width: PANEL_WIDTH - 2 * EDGE_PADDING,
+      height: openGroup ? ROW_HEIGHT : GROUP_CARD.height,
+    };
+  }
   const title =
     openGroup && (list || !isSingleGroup)
       ? `${sheet.title} · ${openGroup.label}`
       : sheet.title;
 
-  const renderCard = (card: Card, index: number, cardSize = size) => (
+  const renderCard = (card: Card, index: number) => (
     <TVOptionCard
       key={card.key}
       ref={index === focusIndex ? focusRef : undefined}
@@ -225,18 +225,16 @@ export const TVLibrarySheet: React.FC<Props> = ({
       focusable={!isFocusHeld || index === focusIndex}
       onFocus={isFocusHeld ? () => setIsFocusHeld(false) : undefined}
       onPress={card.onPress}
-      width={cardSize.width}
-      height={cardSize.height}
+      width={size.width}
+      height={size.height}
       labelLines={isCompact ? 1 : undefined}
     />
   );
 
-  const compactCards = isCompact
-    ? cards.map((card, index) => renderCard(card, index, compactSize))
-    : null;
+  const compactCards = isCompact ? cards.map(renderCard) : null;
 
   const step =
-    (isRight
+    (isRight && !isCompact
       ? getTVSheetCardLayout(typography.callout, size.height).height
       : size.width) + CARD_GAP;
 

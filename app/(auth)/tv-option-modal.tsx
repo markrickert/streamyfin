@@ -158,7 +158,13 @@ export default function TVOptionModal() {
     return null;
   }
 
-  const { title, options, cardWidth = TVSheetCard.width, cardHeight = TVSheetCard.minHeight, over } = modalState;
+  const {
+    title,
+    options,
+    cardWidth = TVSheetCard.width,
+    cardHeight = TVSheetCard.minHeight,
+    over,
+  } = modalState;
   const scaledCardWidth = scaleSize(cardWidth);
   const scaledCardHeight = scaleSize(cardHeight);
   const cardGap = scaleSize(TVSheetCard.gap);

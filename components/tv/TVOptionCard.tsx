@@ -33,7 +33,7 @@ export const TVOptionCard = React.forwardRef<ViewInstance, TVOptionCardProps>(
       onPress,
       onFocus,
       width = scaleSize(TVSheetCard.width),
-      height = scaleSize(TVSheetCard.minHeight),
+      height,
       labelLines = TVSheetCard.labelLines,
     },
     ref,

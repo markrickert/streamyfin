@@ -42,20 +42,23 @@ const options = [
   { label: "Short", value: "short", selected: false },
 ];
 
+const openOptionSheet = async () => {
+  const view = await render(
+    <Provider store={store}>
+      <TVOptionModal />
+    </Provider>,
+  );
+  await act(async () => jest.advanceTimersByTime(TVSheetTiming.contentDelayMs));
+  return view;
+};
+
 test.each(Object.values(TVTypographyScale))(
   "reserves four label lines and a subtitle at text size %s",
   async (tvTypographyScale) => {
     store.set(settingsAtom, { tvTypographyScale });
     const select = jest.fn();
     store.set(tvOptionModalAtom, { title: "Audio", options, onSelect: select });
-    await render(
-      <Provider store={store}>
-        <TVOptionModal />
-      </Provider>,
-    );
-    await act(async () =>
-      jest.advanceTimersByTime(TVSheetTiming.contentDelayMs),
-    );
+    await openOptionSheet();
     const text = StyleSheet.flatten(
       screen.getByText(options[0].label).props.style,
     );
@@ -89,9 +92,7 @@ test.each(Object.values(TVTypographyScale))(
       StyleSheet.flatten(screen.getByLabelText("checkmark").props.style)
         .opacity,
     ).toBe(1);
-    expect(card.height ?? card.minHeight).toBe(
-      cardStyle("Short").height ?? cardStyle("Short").minHeight,
-    );
+    expect(card.height).toBe(cardStyle("Short").height);
     await fireEvent.press(screen.getByText("Short"));
     expect(select).toHaveBeenCalledWith("short");
   },
@@ -103,12 +104,7 @@ test("inline and navigation sheets use the same default card dimensions", async 
     options,
     onSelect: jest.fn(),
   });
-  const route = await render(
-    <Provider store={store}>
-      <TVOptionModal />
-    </Provider>,
-  );
-  await act(async () => jest.advanceTimersByTime(TVSheetTiming.contentDelayMs));
+  const route = await openOptionSheet();
   const routed = cardStyle("Short");
   await route.unmount();
   await render(
@@ -124,9 +120,7 @@ test("inline and navigation sheets use the same default card dimensions", async 
   );
   const inline = cardStyle("Short");
   expect(inline.width).toBe(routed.width);
-  expect(inline.height ?? inline.minHeight).toBe(
-    routed.height ?? routed.minHeight,
-  );
+  expect(inline.height).toBe(routed.height);
 });
 
 test("virtualized choices retain matching scroll geometry after text grows", async () => {
@@ -141,12 +135,7 @@ test("virtualized choices retain matching scroll geometry after text grows", asy
     options: manyOptions,
     onSelect: jest.fn(),
   });
-  await render(
-    <Provider store={store}>
-      <TVOptionModal />
-    </Provider>,
-  );
-  await act(async () => jest.advanceTimersByTime(TVSheetTiming.contentDelayMs));
+  await openOptionSheet();
   const list = sheetList("Option 40");
   const gap = StyleSheet.flatten(list.props.contentContainerStyle).gap;
   const width = cardStyle("Option 40").width;

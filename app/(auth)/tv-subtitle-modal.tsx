@@ -43,52 +43,10 @@ import { createSubmission } from "@/utils/submission";
 
 type TabType = "tracks" | "download" | "settings";
 
-// Track card for subtitle track selection
-const TVTrackCard = React.forwardRef<
-  ViewInstance,
-  {
-    label: string;
-    sublabel?: string;
-    selected: boolean;
-    hasTVPreferredFocus?: boolean;
-    onPress: () => void;
-  }
->(({ label, sublabel, selected, hasTVPreferredFocus, onPress }, ref) => {
-  return (
-    <TVOptionCard
-      ref={ref}
-      label={label}
-      sublabel={sublabel}
-      selected={selected}
-      hasTVPreferredFocus={hasTVPreferredFocus}
-      onPress={onPress}
-      width={scaleSize(TVSheetCard.subtitleWidth)}
-      height={scaleSize(TVSheetCard.subtitleMinHeight)}
-    />
-  );
-});
-
-const LanguageCard = React.forwardRef<
-  ViewInstance,
-  {
-    code: string;
-    name: string;
-    selected: boolean;
-    hasTVPreferredFocus?: boolean;
-    onPress: () => void;
-  }
->(({ code, name, selected, hasTVPreferredFocus, onPress }, ref) => (
-  <TVOptionCard
-    ref={ref}
-    label={name}
-    sublabel={code.toUpperCase()}
-    selected={selected}
-    hasTVPreferredFocus={hasTVPreferredFocus}
-    onPress={onPress}
-    width={scaleSize(TVSheetCard.subtitleWidth)}
-    height={scaleSize(TVSheetCard.subtitleMinHeight)}
-  />
-));
+const SUBTITLE_CARD_SIZE = {
+  width: scaleSize(TVSheetCard.subtitleWidth),
+  height: scaleSize(TVSheetCard.subtitleMinHeight),
+};
 
 // Subtitle result card
 const SubtitleResultCard = React.forwardRef<
@@ -770,7 +728,8 @@ export default function TVSubtitleModal() {
                   contentContainerStyle={styles.tracksScrollContent}
                 >
                   {trackOptions.map((option, index) => (
-                    <TVTrackCard
+                    <TVOptionCard
+                      {...SUBTITLE_CARD_SIZE}
                       key={option.value}
                       ref={
                         index === initialSelectedTrackIndex
@@ -805,10 +764,11 @@ export default function TVSubtitleModal() {
                     contentContainerStyle={styles.languageScrollContent}
                   >
                     {displayLanguages.map((lang, index) => (
-                      <LanguageCard
+                      <TVOptionCard
+                        {...SUBTITLE_CARD_SIZE}
                         key={lang.code}
-                        code={lang.code}
-                        name={lang.name}
+                        label={lang.name}
+                        sublabel={lang.code.toUpperCase()}
                         selected={selectedLanguage === lang.code}
                         hasTVPreferredFocus={
                           index === 0 &&
@@ -1131,11 +1091,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: scaleSize(48),
     paddingVertical: scaleSize(8),
     gap: scaleSize(12),
-  },
-  checkmark: {
-    position: "absolute",
-    top: scaleSize(8),
-    right: scaleSize(8),
   },
   languageScroll: {
     overflow: "visible",
