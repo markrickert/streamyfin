@@ -22,6 +22,7 @@ import {
 } from "react-native";
 import { Text } from "@/components/common/Text";
 import { TVTabButton, useTVFocusAnimation } from "@/components/tv";
+import { TVOptionCard } from "@/components/tv/TVOptionCard";
 import type { Track } from "@/components/video-player/controls/types";
 import { TVSheetTiming } from "@/constants/TVSheet";
 import { useScaledTVTypography } from "@/constants/TVTypography";
@@ -53,69 +54,20 @@ const TVTrackCard = React.forwardRef<
     onPress: () => void;
   }
 >(({ label, sublabel, selected, hasTVPreferredFocus, onPress }, ref) => {
-  const { focused, handleFocus, handleBlur, animatedStyle } =
-    useTVFocusAnimation({ scaleAmount: 1.05 });
-
   return (
-    <Pressable
+    <TVOptionCard
       ref={ref}
-      onPress={onPress}
-      onFocus={handleFocus}
-      onBlur={handleBlur}
+      label={label}
+      sublabel={sublabel}
+      selected={selected}
       hasTVPreferredFocus={hasTVPreferredFocus}
-    >
-      <Animated.View
-        style={[
-          styles.trackCard,
-          animatedStyle,
-          {
-            backgroundColor: focused
-              ? "#fff"
-              : selected
-                ? "rgba(255,255,255,0.2)"
-                : "rgba(255,255,255,0.08)",
-          },
-        ]}
-      >
-        <Text
-          style={[
-            styles.trackCardText,
-            { color: focused ? "#000" : "#fff", fontSize: scaleSize(16) },
-            (focused || selected) && { fontWeight: "600" },
-          ]}
-          numberOfLines={3}
-        >
-          {label}
-        </Text>
-        {sublabel && (
-          <Text
-            style={[
-              styles.trackCardSublabel,
-              {
-                color: focused ? "rgba(0,0,0,0.6)" : "rgba(255,255,255,0.5)",
-                fontSize: scaleSize(12),
-              },
-            ]}
-            numberOfLines={1}
-          >
-            {sublabel}
-          </Text>
-        )}
-        {selected && !focused && (
-          <View style={styles.checkmark}>
-            <Ionicons
-              name='checkmark'
-              size={scaleSize(16)}
-              color='rgba(255,255,255,0.8)'
-            />
-          </View>
-        )}
-      </Animated.View>
-    </Pressable>
+      onPress={onPress}
+      width={scaleSize(180)}
+      height={scaleSize(80)}
+    />
   );
 });
 
-// Language selector card
 const LanguageCard = React.forwardRef<
   ViewInstance,
   {
@@ -125,65 +77,18 @@ const LanguageCard = React.forwardRef<
     hasTVPreferredFocus?: boolean;
     onPress: () => void;
   }
->(({ code, name, selected, hasTVPreferredFocus, onPress }, ref) => {
-  const { focused, handleFocus, handleBlur, animatedStyle } =
-    useTVFocusAnimation({ scaleAmount: 1.05 });
-
-  return (
-    <Pressable
-      ref={ref}
-      onPress={onPress}
-      onFocus={handleFocus}
-      onBlur={handleBlur}
-      hasTVPreferredFocus={hasTVPreferredFocus}
-    >
-      <Animated.View
-        style={[
-          styles.languageCard,
-          animatedStyle,
-          {
-            backgroundColor: focused
-              ? "#fff"
-              : selected
-                ? "rgba(255,255,255,0.2)"
-                : "rgba(255,255,255,0.08)",
-          },
-        ]}
-      >
-        <Text
-          style={[
-            styles.languageCardText,
-            { color: focused ? "#000" : "#fff", fontSize: scaleSize(15) },
-            (focused || selected) && { fontWeight: "600" },
-          ]}
-          numberOfLines={1}
-        >
-          {name}
-        </Text>
-        <Text
-          style={[
-            styles.languageCardCode,
-            {
-              color: focused ? "rgba(0,0,0,0.6)" : "rgba(255,255,255,0.5)",
-              fontSize: scaleSize(11),
-            },
-          ]}
-        >
-          {code.toUpperCase()}
-        </Text>
-        {selected && !focused && (
-          <View style={styles.checkmark}>
-            <Ionicons
-              name='checkmark'
-              size={scaleSize(16)}
-              color='rgba(255,255,255,0.8)'
-            />
-          </View>
-        )}
-      </Animated.View>
-    </Pressable>
-  );
-});
+>(({ code, name, selected, hasTVPreferredFocus, onPress }, ref) => (
+  <TVOptionCard
+    ref={ref}
+    label={name}
+    sublabel={code.toUpperCase()}
+    selected={selected}
+    hasTVPreferredFocus={hasTVPreferredFocus}
+    onPress={onPress}
+    width={scaleSize(180)}
+    height={scaleSize(80)}
+  />
+));
 
 // Subtitle result card
 const SubtitleResultCard = React.forwardRef<
@@ -1227,20 +1132,6 @@ const styles = StyleSheet.create({
     paddingVertical: scaleSize(8),
     gap: scaleSize(12),
   },
-  trackCard: {
-    width: scaleSize(180),
-    height: scaleSize(80),
-    borderRadius: scaleSize(14),
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: scaleSize(12),
-  },
-  trackCardText: {
-    textAlign: "center",
-  },
-  trackCardSublabel: {
-    marginTop: scaleSize(2),
-  },
   checkmark: {
     position: "absolute",
     top: scaleSize(8),
@@ -1253,20 +1144,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: scaleSize(48),
     paddingVertical: scaleSize(8),
     gap: scaleSize(10),
-  },
-  languageCard: {
-    width: scaleSize(120),
-    height: scaleSize(60),
-    borderRadius: scaleSize(12),
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: scaleSize(12),
-  },
-  languageCardText: {
-    fontWeight: "500",
-  },
-  languageCardCode: {
-    marginTop: scaleSize(2),
   },
   resultsScroll: {
     overflow: "visible",

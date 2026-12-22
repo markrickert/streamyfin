@@ -18,6 +18,7 @@ import { useScaledTVTypography } from "@/constants/TVTypography";
 import useRouter from "@/hooks/useAppRouter";
 import { tvSeriesSeasonModalAtom } from "@/utils/atoms/tvSeriesSeasonModal";
 import { requestTVFocus } from "@/utils/requestTVFocus";
+import { scaleSize } from "@/utils/scaleSize";
 import { store } from "@/utils/store";
 import { createSubmission } from "@/utils/submission";
 
@@ -145,8 +146,8 @@ export default function TVSeriesSeasonModalPage() {
                     selected={season.selected}
                     hasTVPreferredFocus={index === initialSelectedIndex}
                     onPress={() => handleSelect(season.value)}
-                    width={180}
-                    height={85}
+                    width={scaleSize(180)}
+                    height={scaleSize(85)}
                   />
                 ))}
               </ScrollView>

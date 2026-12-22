@@ -13,6 +13,7 @@ import {
 import { Text } from "@/components/common/Text";
 import { TVOptionCard } from "@/components/tv/TVOptionCard";
 import { TV_PANEL_BACKING } from "@/constants/Colors";
+import { getTVSheetCardLayout } from "@/constants/TVSheet";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import { useTVBackPress } from "@/hooks/useTVBackPress";
 import type {
@@ -215,10 +216,14 @@ export const TVLibrarySheet: React.FC<Props> = ({
       onPress={card.onPress}
       width={cardSize.width}
       height={cardSize.height}
+      labelLines={isCompact ? 1 : undefined}
     />
   );
 
-  const step = (isRight ? size.height : size.width) + CARD_GAP;
+  const step =
+    (isRight
+      ? getTVSheetCardLayout(typography.callout, size.height).height
+      : size.width) + CARD_GAP;
 
   return (
     <Animated.View

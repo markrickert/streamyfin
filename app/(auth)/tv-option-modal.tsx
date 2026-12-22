@@ -15,7 +15,7 @@ import {
 import { Text } from "@/components/common/Text";
 import { TVOptionCard } from "@/components/tv";
 import { TV_PANEL_BACKING } from "@/constants/Colors";
-import { TVSheetTiming } from "@/constants/TVSheet";
+import { TVSheetCard, TVSheetTiming } from "@/constants/TVSheet";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import useRouter from "@/hooks/useAppRouter";
 import { useTVBackPress } from "@/hooks/useTVBackPress";
@@ -158,7 +158,7 @@ export default function TVOptionModal() {
     return null;
   }
 
-  const { title, options, cardWidth = 160, cardHeight = 75, over } = modalState;
+  const { title, options, cardWidth = TVSheetCard.width, cardHeight = TVSheetCard.minHeight, over } = modalState;
   const scaledCardWidth = scaleSize(cardWidth);
   const scaledCardHeight = scaleSize(cardHeight);
   const cardGap = scaleSize(12);

@@ -10,6 +10,7 @@ import {
   type ViewInstance,
 } from "react-native";
 import { Text } from "@/components/common/Text";
+import { TVSheetCard } from "@/constants/TVSheet";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import { requestTVFocus } from "@/utils/requestTVFocus";
 import { scaleSize } from "@/utils/scaleSize";
@@ -30,6 +31,7 @@ export interface TVOptionSelectorProps<T> {
   onSelect: (value: T) => void;
   onClose: () => void;
   cancelLabel?: string;
+  /** Design units at 1920×1080, scaled once by the selector. */
   cardWidth?: number;
   cardHeight?: number;
 }
@@ -41,8 +43,8 @@ export const TVOptionSelector = <T,>({
   onSelect,
   onClose,
   cancelLabel = "Cancel",
-  cardWidth = 160,
-  cardHeight = 75,
+  cardWidth = TVSheetCard.width,
+  cardHeight = TVSheetCard.minHeight,
 }: TVOptionSelectorProps<T>) => {
   const typography = useScaledTVTypography();
   const [isReady, setIsReady] = useState(false);
@@ -139,8 +141,8 @@ export const TVOptionSelector = <T,>({
                     onSelect(option.value);
                     onClose();
                   }}
-                  width={cardWidth}
-                  height={cardHeight}
+                  width={scaleSize(cardWidth)}
+                  height={scaleSize(cardHeight)}
                 />
               ))}
             </ScrollView>

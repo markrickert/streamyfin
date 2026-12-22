@@ -1,3 +1,5 @@
+import { scaleSize } from "@/utils/scaleSize";
+
 /**
  * How a TV sheet (the option, subtitle, season and user switch sheets) comes
  * in: the backdrop fades and the sheet slides up, its cards mount once it has
@@ -21,3 +23,36 @@ export const TVSheetTiming = {
   /** Delay before a tab's content mounts, on opening and after a tab switch. */
   tabContentDelayMs: 50,
 } as const;
+
+/** Design units at 1920×1080. Card props themselves use scaled layout units. */
+export const TVSheetCard = {
+  width: 160,
+  minHeight: 75,
+  labelLines: 4,
+  lineHeightRatio: 1.3,
+  padding: 12,
+  subtitleGap: 2,
+  border: 2,
+} as const;
+
+/** Reserve the same text budget for every neighbor, even without a subtitle. */
+export const getTVSheetCardLayout = (
+  fontSize: number,
+  minimumHeight = scaleSize(TVSheetCard.minHeight),
+  labelLines: number = TVSheetCard.labelLines,
+) => {
+  const lineHeight = Math.ceil(fontSize * TVSheetCard.lineHeightRatio);
+  const padding = scaleSize(TVSheetCard.padding);
+  const borderWidth = scaleSize(TVSheetCard.border);
+  const subtitleGap = scaleSize(TVSheetCard.subtitleGap);
+  return {
+    lineHeight,
+    padding,
+    borderWidth,
+    subtitleGap,
+    height: Math.max(
+      minimumHeight,
+      lineHeight * (labelLines + 1) + 2 * (padding + borderWidth) + subtitleGap,
+    ),
+  };
+};

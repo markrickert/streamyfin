@@ -10,11 +10,15 @@ import {
   screen,
 } from "@testing-library/react-native";
 import { Provider } from "jotai";
-import { Pressable, Text } from "react-native";
+import { Pressable, StyleSheet, Text } from "react-native";
 import TVSubtitleModal from "@/app/(auth)/tv-subtitle-modal";
 import { TVSheetTiming } from "@/constants/TVSheet";
 import { useTVSubtitleModal } from "@/hooks/useTVSubtitleModal";
 import { store } from "@/utils/store";
+
+jest.mock("@/providers/InactivityProvider", () => ({
+  useInactivity: () => ({ resetInactivityTimer: jest.fn() }),
+}));
 
 /** What reached the router and the caller, in order. */
 const mockCalls: string[] = [];
@@ -166,6 +170,13 @@ const pressDelayIncrease = (shown: string) => {
 };
 
 describe("TV subtitle sheet", () => {
+  test("track choices follow the TV text size and reserve their full label budget", async () => {
+    await openSheet(false);
+    const label = screen.getByText("French - SRT");
+    expect(StyleSheet.flatten(label.props.style).fontSize).toBe(20);
+    expect(label.props.numberOfLines).toBe(4);
+  });
+
   beforeEach(() => {
     jest.useFakeTimers();
     mockCalls.length = 0;

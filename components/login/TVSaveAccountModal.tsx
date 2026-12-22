@@ -360,8 +360,8 @@ export const TVSaveAccountModal: React.FC<TVSaveAccountModalProps> = ({
                       selected={selectedType === option.type}
                       hasTVPreferredFocus={isReady && index === 0}
                       onPress={() => handleOptionSelect(option.type)}
-                      width={220}
-                      height={100}
+                      width={scaleSize(220)}
+                      height={scaleSize(100)}
                     />
                   ))}
                 </ScrollView>
