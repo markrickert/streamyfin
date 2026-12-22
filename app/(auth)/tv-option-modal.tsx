@@ -161,7 +161,7 @@ export default function TVOptionModal() {
   const { title, options, cardWidth = TVSheetCard.width, cardHeight = TVSheetCard.minHeight, over } = modalState;
   const scaledCardWidth = scaleSize(cardWidth);
   const scaledCardHeight = scaleSize(cardHeight);
-  const cardGap = scaleSize(12);
+  const cardGap = scaleSize(TVSheetCard.gap);
   // Every sheet is the same card strip. Past a few dozen options the plain
   // ScrollView becomes the problem — it mounts a Pressable and a focus
   // animation per option, and the language pickers carry the whole Jellyfin
@@ -304,6 +304,6 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: STRIP_PADDING,
     paddingVertical: scaleSize(20),
-    gap: scaleSize(12),
+    gap: scaleSize(TVSheetCard.gap),
   },
 });

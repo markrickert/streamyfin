@@ -5,6 +5,7 @@ import {
   Animated,
   Easing,
   FlatList,
+  ScrollView,
   StyleSheet,
   TVFocusGuideView,
   View,
@@ -27,7 +28,7 @@ import { scaleSize } from "@/utils/scaleSize";
 const SLIDE_DISTANCE = 200;
 const PANEL_WIDTH = scaleSize(560);
 const EDGE_PADDING = scaleSize(48);
-const CARD_GAP = scaleSize(12);
+const CARD_GAP = scaleSize(TVSheetCard.gap);
 const LIST_PADDING = scaleSize(20);
 const OPTION_CARD = {
   width: scaleSize(TVSheetCard.width),
@@ -230,6 +231,10 @@ export const TVLibrarySheet: React.FC<Props> = ({
     />
   );
 
+  const compactCards = isCompact
+    ? cards.map((card, index) => renderCard(card, index, compactSize))
+    : null;
+
   const step =
     (isRight
       ? getTVSheetCardLayout(typography.callout, size.height).height
@@ -274,11 +279,21 @@ export const TVLibrarySheet: React.FC<Props> = ({
               {title}
             </Text>
             {isCompact ? (
-              <View key={level.group} style={styles.grid}>
-                {cards.map((card, index) =>
-                  renderCard(card, index, compactSize),
-                )}
-              </View>
+              isRight ? (
+                <ScrollView
+                  key={level.group}
+                  horizontal={false}
+                  style={styles.list}
+                  contentContainerStyle={styles.grid}
+                  showsVerticalScrollIndicator={false}
+                >
+                  {compactCards}
+                </ScrollView>
+              ) : (
+                <View key={level.group} style={styles.grid}>
+                  {compactCards}
+                </View>
+              )
             ) : (
               // On TV the list sits in a focus guide of its own that takes no
               // style and grows to its content, so a column had nothing to

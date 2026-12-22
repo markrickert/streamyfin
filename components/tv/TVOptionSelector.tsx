@@ -197,7 +197,7 @@ const createStyles = (typography: ReturnType<typeof useScaledTVTypography>) =>
     scrollContent: {
       paddingHorizontal: scaleSize(48),
       paddingVertical: scaleSize(20),
-      gap: scaleSize(12),
+      gap: scaleSize(TVSheetCard.gap),
     },
     cancelButtonContainer: {
       marginTop: scaleSize(16),

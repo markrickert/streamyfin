@@ -14,6 +14,8 @@ import { Pressable, StyleSheet, Text } from "react-native";
 import TVSubtitleModal from "@/app/(auth)/tv-subtitle-modal";
 import { TVSheetTiming } from "@/constants/TVSheet";
 import { useTVSubtitleModal } from "@/hooks/useTVSubtitleModal";
+import { sheetCardStyle } from "@/test-utils/tvSheetLayout";
+import { settingsAtom, TVTypographyScale } from "@/utils/atoms/settings";
 import { store } from "@/utils/store";
 
 jest.mock(
@@ -66,17 +68,6 @@ jest.mock("react-native/Libraries/Components/Pressable/Pressable", () => {
     ),
   };
 });
-// The real scale and settings read the settings atom, which loads the whole
-// settings UI.
-jest.mock("@/constants/TVTypography", () => ({
-  useScaledTVTypography: () => ({ callout: 20, body: 18, heading: 28 }),
-}));
-jest.mock("@/utils/atoms/settings", () => ({
-  useSettings: () => ({
-    settings: { subtitleSize: 1, subtitleMarginY: 0 },
-    updateSettings: () => {},
-  }),
-}));
 // The real focus animation pulls the provider tree in.
 const MockTabButton = (props: { label: string; onSelect: () => void }) => (
   <Pressable onPress={props.onSelect}>
@@ -171,11 +162,24 @@ const pressDelayIncrease = (shown: string) => {
 };
 
 describe("TV subtitle sheet", () => {
-  test("track choices follow the TV text size and reserve their full label budget", async () => {
+  test("track cards grow when the viewer increases TV text size", async () => {
+    store.set(settingsAtom, { tvTypographyScale: TVTypographyScale.Small });
     await openSheet(false);
+    const small = StyleSheet.flatten(
+      screen.getByText("French - SRT").props.style,
+    ).fontSize;
+    const smallHeight = sheetCardStyle("French - SRT").height;
+    await act(async () =>
+      store.set(settingsAtom, {
+        tvTypographyScale: TVTypographyScale.ExtraLarge,
+      }),
+    );
     const label = screen.getByText("French - SRT");
-    expect(StyleSheet.flatten(label.props.style).fontSize).toBe(20);
+    expect(StyleSheet.flatten(label.props.style).fontSize).toBeGreaterThan(
+      small,
+    );
     expect(label.props.numberOfLines).toBe(4);
+    expect(sheetCardStyle("French - SRT").height).toBeGreaterThan(smallHeight);
   });
 
   beforeEach(() => {
@@ -185,7 +189,10 @@ describe("TV subtitle sheet", () => {
     mockDownload.mockClear();
     mockSearchResults = [frenchResult];
   });
-  afterEach(() => jest.useRealTimers());
+  afterEach(() => {
+    store.set(settingsAtom, null);
+    jest.useRealTimers();
+  });
 
   // In the player a track can navigate (a burn-in switch while transcoding
   // replaces the player), which the sheet's route would swallow: the sheet

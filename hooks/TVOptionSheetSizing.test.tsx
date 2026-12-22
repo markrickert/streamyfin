@@ -236,3 +236,41 @@ test("right-side library scrolling uses the enlarged card height", async () => {
     offset: 40 * (height + gap),
   });
 });
+
+test("a full alphabet remains reachable in the right panel at the largest text size", async () => {
+  store.set(settingsAtom, { tvTypographyScale: TVTypographyScale.ExtraLarge });
+  const select = jest.fn();
+  const alphabet = Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZ", (label) => ({
+    label,
+    value: label,
+    selected: label === "A",
+  }));
+  await render(
+    <Provider store={store}>
+      <TVLibrarySheet
+        placement='right'
+        onClose={jest.fn()}
+        sheet={{
+          title: "Letters",
+          groups: [
+            {
+              key: "letters",
+              label: "Letters",
+              summary: "A",
+              compact: true,
+              options: alphabet,
+              onSelect: select,
+            },
+          ],
+        }}
+      />
+    </Provider>,
+  );
+  let container = screen.getByText("Z").parent;
+  while (container && !container.props.contentContainerStyle)
+    container = container.parent;
+  expect(container).not.toBeNull();
+  expect(container?.props.horizontal).toBe(false);
+  await fireEvent.press(screen.getByText("Z"));
+  expect(select).toHaveBeenCalledWith("Z");
+});

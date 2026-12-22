@@ -33,6 +33,7 @@ export const TVSheetCard = {
   checkmarkGap: 8,
   compactLabelEms: 2,
   minHeight: 75,
+  gap: 12,
   labelLines: 4,
   lineHeightRatio: 1.3,
   padding: 12,
