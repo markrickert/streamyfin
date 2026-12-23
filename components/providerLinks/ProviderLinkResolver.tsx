@@ -45,13 +45,13 @@ import {
   newestProviderLink,
   subscribeNewestProviderLink,
 } from "@/utils/providerLinks/pendingLink";
-import { getTopShelfItemPath } from "@/utils/tvDiscovery/itemPath";
+import { getItemPagePath } from "@/utils/tvDiscovery/itemPath";
 
 const CANCELLED = Symbol("cancelled");
 const HOME = "/(auth)/(tabs)/(home)";
 
 const seerrPage = (title: SeerrTitle) =>
-  `${HOME}/seerr/page?id=${title.id}&mediaType=${title.mediaType}`;
+  `/seerr/page?id=${title.id}&mediaType=${title.mediaType}`;
 
 type Status =
   | "looking"
@@ -105,8 +105,9 @@ export function ProviderLinkResolver({
   const boundRef = useRef<string | null | typeof CANCELLED>(null);
   const activeLookup = useRef<AbortController | null>(null);
 
-  const provider = parseProviderLink(segments)?.provider;
-  const id = parseProviderLink(segments)?.id;
+  const link = parseProviderLink(segments);
+  const provider = link?.provider;
+  const id = link?.id;
 
   // Even invalid input supersedes a pending title.
   const [turn, setTurn] = useState<number>();
@@ -171,7 +172,7 @@ export function ProviderLinkResolver({
         }
       }
       setFound({
-        page: getTopShelfItemPath({
+        page: getItemPagePath({
           id: result.item.Id,
           type: result.item.Type,
         }),
@@ -210,17 +211,16 @@ export function ProviderLinkResolver({
     // check it. The page replaces this screen in its own tab's stack:
     // another tab's would leave the resolver under it, and Back would land
     // on it.
-    router.replace(found.page.replace(HOME, pages) as Href);
+    router.replace(`${pages}${found.page}` as Href);
   }, [account, focused, found, pages, router, superseded]);
 
   // A newer link took over: Back from its title must not land here.
   useEffect(() => {
     if (!superseded) return;
     const state = navigation.getState();
-    const at = state?.routes.findIndex((entry) => entry.key === routeKey);
-    if (!state || at === undefined || at < 0 || state.routes.length < 2) {
-      return;
-    }
+    if (!state || state.routes.length < 2) return;
+    const at = state.routes.findIndex((entry) => entry.key === routeKey);
+    if (at < 0) return;
     navigation.dispatch({
       type: "RESET",
       payload: {

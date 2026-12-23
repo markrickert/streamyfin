@@ -19,7 +19,10 @@ import { GlobalModal } from "@/components/GlobalModal";
 import { OfflineProgressSync } from "@/components/OfflineProgressSync";
 import { PendingAccountSaveModal } from "@/components/PendingAccountSaveModal";
 import { SeerrAutoLogin } from "@/components/seerr/SeerrAutoLogin";
-import { rootLinkScreenOptions } from "@/components/stacks/NestedTabPageStack";
+import {
+  rootLinkRoutes,
+  rootLinkScreenOptions,
+} from "@/components/stacks/NestedTabPageStack";
 import { SyncPlayPlaybackBridge } from "@/components/syncplay/SyncPlayPlaybackBridge";
 import { TV_LAUNCH_BACKGROUND_COLOR } from "@/constants/TVLaunch";
 import { ActionSheetInsets } from "@/hooks/useActionSheet";
@@ -439,13 +442,11 @@ function Layout() {
                                             }}
                                           />
                                           <Stack.Screen name='+not-found' />
-                                          {Object.entries(
-                                            rootLinkScreenOptions,
-                                          ).map(([name, options]) => (
+                                          {rootLinkRoutes.map((name) => (
                                             <Stack.Screen
                                               key={name}
                                               name={name}
-                                              options={options}
+                                              options={rootLinkScreenOptions}
                                             />
                                           ))}
                                           <Stack.Screen

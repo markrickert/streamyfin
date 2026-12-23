@@ -79,19 +79,18 @@ export const nestedTabPageScreenOptions: Record<string, ICommonScreenOptions> =
  * (app/(auth)/linked/), declared on the root stack: the same look as a tab's
  * pages, with the root stack's back button.
  */
-export const rootLinkScreenOptions: Record<string, ICommonScreenOptions> =
-  Object.fromEntries(
-    [
-      "(auth)/linked/open/[...link]",
-      "(auth)/linked/(home)/items/page",
-      "(auth)/linked/(home)/seerr/page",
-      "(auth)/linked/(home)/seerr/settings",
-      "(auth)/linked/(home)/series/[id]",
-    ].map((route) => [
-      route,
-      { ...stackScreenOptions, ...commonScreenOptions },
-    ]),
-  );
+export const rootLinkRoutes = [
+  "(auth)/linked/open/[...link]",
+  "(auth)/linked/(home)/items/page",
+  "(auth)/linked/(home)/seerr/page",
+  "(auth)/linked/(home)/seerr/settings",
+  "(auth)/linked/(home)/series/[id]",
+];
+
+export const rootLinkScreenOptions: ICommonScreenOptions = {
+  ...stackScreenOptions,
+  ...commonScreenOptions,
+};
 
 const watchlistSheetOptions: ICommonScreenOptions = {
   presentation: "modal",

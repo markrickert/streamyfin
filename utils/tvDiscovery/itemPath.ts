@@ -4,29 +4,25 @@ const HOME = "/(auth)/(tabs)/(home)";
 // else.
 const SEASON_INDEX = /^\d+$/;
 
-/**
- * Where a `streamyfin://topshelf/item` link lands inside the app. The other
- * half of the link built in `payload.ts`: a parameter added there is read
- * here.
- *
- * The values come from a deep link, so anyone can write one, and the router
- * hands them over already decoded. Each goes back into the path encoded, the
- * way `payload.ts` wrote it, so a value stays a value: it cannot add a
- * parameter of its own or point at another screen.
- */
-export function getTopShelfItemPath({
-  id,
-  type,
-  seriesId,
-  seasonIndex,
-}: {
+interface ItemPageTarget {
   id: string;
   type?: string;
   seriesId?: string;
   seasonIndex?: string;
-}): string {
+}
+
+/**
+ * The item destination relative to its stack. Encode decoded link values
+ * before putting them back into a path.
+ */
+export function getItemPagePath({
+  id,
+  type,
+  seriesId,
+  seasonIndex,
+}: ItemPageTarget): string {
   if (type === "Series") {
-    return `${HOME}/series/${encodeURIComponent(id)}`;
+    return `/series/${encodeURIComponent(id)}`;
   }
 
   // The same landing a season card has inside the app (getItemNavigation):
@@ -38,8 +34,13 @@ export function getTopShelfItemPath({
       seasonIndex && SEASON_INDEX.test(seasonIndex)
         ? `?seasonIndex=${seasonIndex}`
         : "";
-    return `${HOME}/series/${encodeURIComponent(seriesId)}${season}`;
+    return `/series/${encodeURIComponent(seriesId)}${season}`;
   }
 
-  return `${HOME}/items/page?id=${encodeURIComponent(id)}`;
+  return `/items/page?id=${encodeURIComponent(id)}`;
+}
+
+/** Where the `streamyfin://topshelf/item` link from `payload.ts` lands. */
+export function getTopShelfItemPath(item: ItemPageTarget): string {
+  return `${HOME}${getItemPagePath(item)}`;
 }

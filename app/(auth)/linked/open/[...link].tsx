@@ -4,10 +4,4 @@
 // screen. utils/providerLinks/linkRoute.ts sends links here; the shared
 // group's open/[...link] has the rest. Covered by
 // components/providerLinks/providerLinkNavigation.test.tsx.
-import { useLocalSearchParams } from "expo-router";
-import { ProviderLinkResolver } from "@/components/providerLinks/ProviderLinkResolver";
-
-export default function RootProviderLinkScreen() {
-  const { link } = useLocalSearchParams<{ link?: string[] | string }>();
-  return <ProviderLinkResolver link={link} />;
-}
+export { default } from "@/app/(auth)/(tabs)/(home,libraries,search,more,tv-favorites,tv-watchlists)/open/[...link]";

@@ -27,12 +27,10 @@ export const redirectSystemPath = ({
   // The notification only brings the app back: the player it stands for is
   // the mini player's to open.
   if (MUSIC_PLAYER_LINK.test(path)) return null;
+  // A provider-ID link with no provider is invalid, not a library id.
+  const normalized = bareProviderLinkPath(path) ?? path;
+  if (initial) return normalized;
   // A provider-ID link opened over a screen outside the link tabs goes over
   // the whole app, so Back finds that screen (docs/provider-links.md).
-  if (!initial) {
-    const overTheApp = rootProviderLinkPath(path);
-    if (overTheApp) return overTheApp;
-  }
-  // A provider-ID link with no provider is invalid, not a library id.
-  return bareProviderLinkPath(path) ?? path;
+  return rootProviderLinkPath(normalized) ?? normalized;
 };

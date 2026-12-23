@@ -4,16 +4,7 @@
 // Over any other signed-in screen, the link opens over the whole app, at
 // app/(auth)/linked/ (docs/provider-links.md).
 import { useEffect } from "react";
-
-const LINK_TAB_GROUPS = [
-  "(home)",
-  "(libraries)",
-  "(search)",
-  "(more)",
-  "(tv-favorites)",
-  "(tv-watchlists)",
-] as const;
-type LinkTabGroup = (typeof LINK_TAB_GROUPS)[number];
+import { seerrTabGroup } from "@/utils/seerr/navigation";
 
 // A bare `streamyfin://open` (or `/open`), with nothing after it but a query.
 const BARE_PROVIDER_LINK = /^(?:streamyfin:\/\/\/?|\/)?open\/?(?=$|[?#])(.*)$/i;
@@ -32,14 +23,10 @@ export const ROOT_RESOLVER = `${ROOT_LINK_ROUTE}/open`;
 export const ROOT_LINK_PAGES = `/(auth)/${ROOT_LINK_ROUTE}/(home)`;
 
 /** The tab group of a route's segments that holds the link pages, or null. */
-export const linkTabGroupOf = (
-  segments: readonly string[],
-): LinkTabGroup | null => {
+export const linkTabGroupOf = (segments: readonly string[]) => {
   if (segments[0] !== "(auth)" || segments[1] !== "(tabs)") return null;
-  const group = segments[2];
-  return LINK_TAB_GROUPS.includes(group as LinkTabGroup)
-    ? (group as LinkTabGroup)
-    : null;
+  // Both routes live in the same shared tab group.
+  return seerrTabGroup(segments) ?? null;
 };
 
 /** Whether a route's segments are the root link routes. */
@@ -84,8 +71,6 @@ const opensOverTheApp = (segments: readonly string[]): boolean => {
  */
 export const rootProviderLinkPath = (path: string): string | null => {
   if (!opensOverTheApp(origin)) return null;
-  const bare = BARE_PROVIDER_LINK.exec(path);
-  if (bare) return `/${ROOT_RESOLVER}/invalid${bare[1]}`;
   const link = PROVIDER_LINK.exec(path);
   return link ? `/${ROOT_RESOLVER}/${link[1]}` : null;
 };
@@ -100,7 +85,7 @@ export const rootProviderLinkPath = (path: string): string | null => {
  * `/open/...` against the route on screen, so a link opened in the running
  * app lands in the tab on screen, or in Home's stack from the login screen;
  * a cold launch lands in Home's stack, with Home under it. Over the other
- * signed-in screens, rootProviderLinkPath has it first.
+ * signed-in screens, rootProviderLinkPath then moves it to the root resolver.
  */
 export const bareProviderLinkPath = (path: string): string | null => {
   const match = BARE_PROVIDER_LINK.exec(path);
