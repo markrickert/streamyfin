@@ -1,6 +1,12 @@
 import type { BaseItemDto } from "@jellyfin/sdk/lib/generated-client/models";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react-native";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react-native";
 import { getDefaultStore } from "jotai";
 import type { ReactNode, Ref } from "react";
 import { Platform } from "react-native";
@@ -249,6 +255,34 @@ describe("Home (mobile)", () => {
     expect(await screen.findByText("CustomSection2 0")).toBeTruthy();
     await flushQueryUpdates();
   });
+
+  // Regression: the plugin's limit is a page, not a total. A full page smaller
+  // than the home's own read as the last one, and the row stopped there.
+  it.each([
+    ["items", /\/Items\?/, { items: { limit: 5 } }],
+    ["nextUp", /\/Shows\/NextUp/, { nextUp: { limit: 5 } }],
+  ])(
+    "asks for the next page of a custom %s section whose page is shorter than the home's",
+    async (_kind, route, query) => {
+      stubServer();
+      const served = makeItems(8, "Served", "Movie");
+      api.mock.onGet(route).reply((config) => {
+        const params = new URL(config.url!).searchParams;
+        const start = Number(params.get("startIndex"));
+        const limit = Number(params.get("limit"));
+        return [200, { Items: served.slice(start, start + limit) }];
+      });
+      setMockSettings({
+        home: { sections: [{ title: "Custom row", ...query }] },
+      });
+
+      await render(<Home />, { wrapper: QueryWrapper });
+      await fireEvent(await screen.findByText("Served 0"), "endReached");
+
+      expect(await screen.findByText("Served 7")).toBeTruthy();
+      await flushQueryUpdates();
+    },
+  );
 
   // Regression: pull-to-refresh clears loadedSections before invalidating
   // queries. Without resetting hasCalledOnLoaded while isFetching is true,

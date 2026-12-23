@@ -954,6 +954,33 @@ describe("Home.tv behaviours", () => {
     expect(await screen.findByText("CustomItem 0")).toBeTruthy();
   });
 
+  // Regression: the plugin's limit is a page, not a total. A full page smaller
+  // than the home's own read as the last one, and the row stopped there.
+  test.each([
+    ["items", /\/Items(?!\/(Latest|Suggestions))/, { items: { limit: 5 } }],
+    ["nextUp", /\/Shows\/NextUp/, { nextUp: { limit: 5 } }],
+  ])(
+    "a custom %s section whose page is shorter than the home's asks for the next one",
+    async (_kind, route, query) => {
+      const served = items("Served", "Episode").slice(0, 8);
+      api.mock.onGet(route).reply((config) => {
+        const params = new URL(config.url!).searchParams;
+        const start = Number(params.get("startIndex"));
+        const limit = Number(params.get("limit"));
+        return [200, { Items: served.slice(start, start + limit) }];
+      });
+      withSettings({
+        showHeroCarousel: false,
+        home: { sections: [{ title: "Custom row", ...query }] },
+      });
+
+      await render(<Home />, { wrapper: Wrapper });
+      await fireEvent(await screen.findByText("Served 0"), "endReached");
+
+      expect(await screen.findByText("Served 7")).toBeTruthy();
+    },
+  );
+
   test("Streamystats rows keep their position after recently added sections", async () => {
     withSettings({
       showHeroCarousel: false,
