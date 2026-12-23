@@ -23,5 +23,12 @@ export const clearImageCache = async (): Promise<void> => {
   for (const key of storage.getAllKeys()) {
     if (isImageColorKey(key)) storage.remove(key);
   }
-  await Promise.all([Image.clearDiskCache(), Image.clearMemoryCache()]);
+  const [diskCleared, memoryCleared] = await Promise.all([
+    Image.clearDiskCache(),
+    Image.clearMemoryCache(),
+  ]);
+  // Android can resolve false when its activity is no longer available.
+  if (!diskCleared || !memoryCleared) {
+    throw new Error("Could not clear the image cache");
+  }
 };

@@ -505,6 +505,24 @@ describe("clearing a phone's cache", () => {
     expect(mockClearSongs).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [false, true],
+    [true, false],
+    [false, false],
+  ])(
+    "reports failure when cache clearing returns disk=%s, memory=%s",
+    async (diskCleared, memoryCleared) => {
+      disk.mockResolvedValue(diskCleared);
+      memory.mockResolvedValue(memoryCleared);
+      await clearCache();
+
+      expect(jest.mocked(toast.error)).toHaveBeenCalledWith(
+        en.home.settings.storage.clear_all_cache_error_desc,
+      );
+      expect(jest.mocked(toast.success)).not.toHaveBeenCalled();
+    },
+  );
+
   it("says so when the images could not be cleared", async () => {
     disk.mockRejectedValue(new Error("disk"));
     await clearCache();
