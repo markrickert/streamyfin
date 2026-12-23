@@ -1,11 +1,36 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import fs, { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import type { HashSource } from "@expo/fingerprint";
+import { createFingerprintFromSourcesAsync } from "@expo/fingerprint/build/hash/Hash";
+import { normalizeOptionsAsync } from "@expo/fingerprint/build/Options";
 
 const config = require("./fingerprint.config.js");
 
 const hashed = new Set<string>(
   config.extraSources.map((source: { filePath: string }) => source.filePath),
 );
+
+async function fingerprintWithFile(name: string, contents: string) {
+  const originalRead = fs.readFileSync;
+  const filePath = path.join(__dirname, name);
+  const read = jest
+    .spyOn(fs, "readFileSync")
+    .mockImplementation((file, options) =>
+      file === filePath ? contents : originalRead(file, options),
+    );
+  let extraSources: HashSource[] = [];
+  try {
+    jest.isolateModules(() => {
+      extraSources = require("./fingerprint.config.js").extraSources;
+    });
+  } finally {
+    read.mockRestore();
+  }
+  const options = await normalizeOptionsAsync(__dirname, {
+    platforms: ["android"],
+  });
+  return createFingerprintFromSourcesAsync(extraSources, __dirname, options);
+}
 
 describe("fingerprint.config.js", () => {
   it("never hashes the per-build metadata in extra", () => {
@@ -29,27 +54,9 @@ describe("fingerprint.config.js", () => {
   });
 
   it("hashes the build workflow, which sets native build options", () => {
-    // The ABIs and the Xcode version live there, out of the project's sight.
+    // The Xcode and Java versions live there, out of the project's sight.
     expect(hashed.has(".github/workflows/build-apps.yml")).toBe(true);
   });
-
-  it.each(["android", "android_tv"])(
-    "excludes iOS-only sources from the %s CI fingerprint",
-    (output) => {
-      const workflow = readFileSync(
-        path.join(__dirname, ".github/workflows/build-apps.yml"),
-        "utf8",
-      );
-      const command = workflow
-        .split("\n")
-        .find((line) => line.trim().endsWith(`; ${output}=$HASH`));
-
-      expect(command).toContain("--ignore-path 'scripts/ios/**/*'");
-      // targets/ holds iOS and tvOS extension sources only; hashing them would
-      // stop an Android binary from being reused for a Swift-only change.
-      expect(command).toContain("--ignore-path 'targets/**/*'");
-    },
-  );
 
   it("hashes every file the Expo config points to", () => {
     // @expo/fingerprint hashes the adaptive icon's foreground and background
@@ -99,8 +106,64 @@ describe("fingerprint.config.js", () => {
         Array.isArray(plugin) ? plugin[0] : plugin,
       ),
     );
-    // app.config.ts adds more of them, in an order of its own.
-    expect(hashed.has("app.config.ts")).toBe(true);
+  });
+
+  // app.config.ts adds more of them, in an order of its own.
+  it("changes the app.config.ts hash when its plugins are reordered", async () => {
+    const appConfigHash = async (plugins: string[]) => {
+      const fingerprint = await fingerprintWithFile(
+        "app.config.ts",
+        `export default { plugins: ${JSON.stringify(plugins)} };`,
+      );
+      return fingerprint.sources.find((source) =>
+        source.reasons.includes(
+          "Config plugins app.config.ts adds, in its order",
+        ),
+      )?.hash;
+    };
+    const before = await appConfigHash(["first", "second"]);
+    const after = await appConfigHash(["second", "first"]);
+    expect(before).toEqual(expect.any(String));
+    expect(after).toEqual(expect.any(String));
+    expect(after).not.toBe(before);
+  });
+
+  it("changes the fingerprint when only the track-player revision changes", async () => {
+    const withRevision = (revision: string) =>
+      fingerprintWithFile(
+        "package.json",
+        JSON.stringify({
+          dependencies: {
+            "react-native-track-player": `github:lovegaoshi/react-native-track-player#${revision}`,
+          },
+        }),
+      );
+    const before = await withRevision("d371784");
+    const after = await withRevision("badcafe");
+    expect(after.hash).not.toBe(before.hash);
+  });
+
+  it("lists non-semver specs from both dependency groups in package order", async () => {
+    const fingerprint = await fingerprintWithFile(
+      "package.json",
+      JSON.stringify({
+        dependencies: {
+          tarball: "https://example.com/pkg.tgz",
+          exact: "1.0.0",
+        },
+        devDependencies: { range: "^1.2 || ~2.0", local: "file:../local" },
+      }),
+    );
+    expect(fingerprint.sources).toContainEqual(
+      expect.objectContaining({
+        type: "contents",
+        id: "nonSemverDependencySpecs",
+        contents: JSON.stringify([
+          ["local", "file:../local"],
+          ["tarball", "https://example.com/pkg.tgz"],
+        ]),
+      }),
+    );
   });
 
   it("hashes every file passed as a config plugin option", () => {
@@ -121,4 +184,27 @@ describe("fingerprint.config.js", () => {
       expect(hashed).toContain(file);
     }
   });
+});
+
+it("includes the native recipes and excludes the local provider implementation", () => {
+  expect(hashed).toContain("scripts/build-cache/build-native-variant.sh");
+  expect(hashed).toContain("scripts/build-cache/variants.ts");
+  expect(hashed).not.toContain("scripts/build-cache/provider.ts");
+});
+
+it("preserves the effective Google services config when GOOGLE_SERVICES_JSON is set", () => {
+  const previous = process.env.GOOGLE_SERVICES_JSON;
+  try {
+    process.env.GOOGLE_SERVICES_JSON = "alternative.json";
+    const { expo } = require("./app.json");
+    const config = require("./app.config").default({
+      config: structuredClone(expo),
+    });
+    expect(config.android.googleServicesFile).toBe(
+      expo.android.googleServicesFile,
+    );
+  } finally {
+    if (previous === undefined) delete process.env.GOOGLE_SERVICES_JSON;
+    else process.env.GOOGLE_SERVICES_JSON = previous;
+  }
 });
