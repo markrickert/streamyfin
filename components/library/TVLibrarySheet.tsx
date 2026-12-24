@@ -281,7 +281,7 @@ export const TVLibrarySheet: React.FC<Props> = ({
                 <ScrollView
                   key={level.group}
                   horizontal={false}
-                  style={styles.list}
+                  style={styles.row}
                   contentContainerStyle={styles.grid}
                   showsVerticalScrollIndicator={false}
                 >

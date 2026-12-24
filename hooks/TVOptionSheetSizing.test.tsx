@@ -11,8 +11,12 @@ import {
 } from "@/test-utils/tvSheetLayout";
 import { settingsAtom, TVTypographyScale } from "@/utils/atoms/settings";
 import { tvOptionModalAtom } from "@/utils/atoms/tvOptionModal";
+import { scaleSize } from "@/utils/scaleSize";
 import { store } from "@/utils/store";
 
+jest.mock("@/providers/JellyfinProvider", () =>
+  jest.requireActual("@/test-utils/realSessionAtoms"),
+);
 jest.mock("@/components/tv", () => ({
   TVOptionCard: jest.requireActual("@/components/tv/TVOptionCard").TVOptionCard,
 }));
@@ -63,6 +67,9 @@ test.each(Object.values(TVTypographyScale))(
       screen.getByText(options[0].label).props.style,
     );
     const card = cardStyle(options[0].label);
+    // Even without leading or padding, five text lines need five font heights.
+    // Keep this lower bound independent of the explicit line-height policy.
+    expect(card.height).toBeGreaterThanOrEqual(text.fontSize * 5);
     const subtitle = screen.getByText("Additional detail");
     const subtitleStyle = StyleSheet.flatten(subtitle.props.style);
     expect(screen.getByText(options[0].label).props).toMatchObject({
@@ -262,4 +269,19 @@ test("a full alphabet remains reachable in the right panel at the largest text s
   expect(container?.props.horizontal).toBe(false);
   await fireEvent.press(screen.getByText("Z"));
   expect(select).toHaveBeenCalledWith("Z");
+});
+
+test("preserves caller-supplied card dimensions in routed sheets", async () => {
+  store.set(tvOptionModalAtom, {
+    title: "Folders",
+    options,
+    onSelect: jest.fn(),
+    cardWidth: 320,
+    cardHeight: 300,
+  });
+  await openOptionSheet();
+  expect(cardStyle("Short")).toMatchObject({
+    width: scaleSize(320),
+    height: scaleSize(300),
+  });
 });
