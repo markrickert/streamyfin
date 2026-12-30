@@ -6,12 +6,14 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import * as limits from "../../constants/BuildCache";
 import { fingerprint } from "./fingerprint";
 import { calculateFingerprintHash, resolveBuildCache } from "./provider";
 import { findBuild } from "./registry";
 
 const APK = "apk bytes";
 const HASH = "a".repeat(40);
+const APK_SIZE = 322_000_000;
 const digest = `sha256:${createHash("sha256").update(APK).digest("hex")}`;
 const tag = `android-phone-${HASH}`;
 
@@ -28,7 +30,7 @@ const registry = (publisher: string, body = APK) =>
         ? Response.json({ token: "anonymous" })
         : new Response(null, { status: 403 });
     if (url.includes("/manifests/"))
-      return Response.json({ layers: [{ digest }] });
+      return Response.json({ layers: [{ digest, size: APK_SIZE }] });
     return new Response(body);
   });
 
@@ -113,6 +115,69 @@ it("tells a private package from one that does not exist", async () => {
   await expect(findBuild("streamyfin", tag)).rejects.toThrow(
     "ghcr.io/streamyfin/streamyfin-build-cache needs a sign-in",
   );
+});
+
+describe("a slow download", () => {
+  /** Resolves with a body that `send` writes, and that ends when aborted. */
+  const resolveFrom = (
+    send: (body: ReadableStreamDefaultController<Uint8Array>) => void,
+  ) => {
+    const fetch = registry("streamyfin");
+    const answer = fetch.getMockImplementation();
+    fetch.mockImplementation(async (input, init) => {
+      if (!String(input).includes("/blobs/")) return answer!(input);
+      return new Response(
+        new ReadableStream({
+          start(body) {
+            init?.signal?.addEventListener("abort", () =>
+              body.error(init.signal?.reason),
+            );
+            send(body);
+          },
+        }),
+      );
+    });
+    return resolve();
+  };
+
+  beforeEach(() => {
+    jest.replaceProperty(limits, "BUILD_CACHE_STALL_TIMEOUT_MS", 300 as never);
+  });
+
+  it("goes on for as long as data comes in", async () => {
+    // 900 ms in all, three times the limit, and never 300 ms without a byte.
+    const file = await resolveFrom((body) => {
+      const bytes = [...Buffer.from(APK)];
+      const timer = setInterval(() => {
+        const byte = bytes.shift();
+        if (byte) return body.enqueue(Uint8Array.of(byte));
+        clearInterval(timer);
+        body.close();
+      }, 100);
+    });
+
+    expect(file).toBe(cached());
+    expect(fs.readFileSync(cached(), "utf8")).toBe(APK);
+  });
+
+  it("gives up once nothing comes in", async () => {
+    const file = await resolveFrom((body) => body.enqueue(Buffer.from("apk")));
+
+    expect(file).toBeNull();
+    expect(console.info).toHaveBeenCalledWith(
+      "[build cache] streamyfin: no data for 0.3 s",
+    );
+    expect(fs.readdirSync(cache())).toEqual([]);
+  });
+
+  it("says how much it downloads", async () => {
+    registry("streamyfin");
+    await resolve();
+
+    expect(console.info).toHaveBeenCalledWith(
+      `[build cache] downloading ${tag} (322 MB) from streamyfin`,
+    );
+  });
 });
 
 it("keeps nothing from a download that does not match its digest", async () => {

@@ -196,7 +196,8 @@ export async function resolveBuildCache({
     try {
       const build = await findBuild(owner, tag);
       if (!build) continue;
-      log(`downloading ${tag} from ${owner}`);
+      const size = `${Math.round(build.size / 1e6)} MB`;
+      log(`downloading ${tag} (${size}) from ${owner}`);
       await store(build, platform, entry, binary);
       cleanUp(cache, tag);
       log(`using ${binary}`);

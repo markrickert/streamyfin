@@ -7,9 +7,9 @@ import { createWriteStream } from "node:fs";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import {
-  BUILD_CACHE_DOWNLOAD_TIMEOUT_MS,
   BUILD_CACHE_LOOKUP_TIMEOUT_MS,
   BUILD_CACHE_PACKAGE,
+  BUILD_CACHE_STALL_TIMEOUT_MS,
 } from "../../constants/BuildCache";
 
 const REGISTRY = "https://ghcr.io";
@@ -17,6 +17,8 @@ const REGISTRY = "https://ghcr.io";
 export interface Build {
   url: string;
   digest: string;
+  /** In bytes. */
+  size: number;
   token: string;
 }
 
@@ -51,29 +53,50 @@ export async function findBuild(
   });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`ghcr.io answered ${response.status}`);
-  const manifest = (await response.json()) as { layers: { digest: string }[] };
-  const { digest } = manifest.layers[0];
-  return { url: `${REGISTRY}/v2/${repo}/blobs/${digest}`, digest, token };
+  const manifest = (await response.json()) as {
+    layers: { digest: string; size: number }[];
+  };
+  const { digest, size } = manifest.layers[0];
+  return { url: `${REGISTRY}/v2/${repo}/blobs/${digest}`, digest, size, token };
 }
 
+/** Gives up when no data comes in for a while, however long the whole takes. */
 export async function downloadBuild(build: Build, file: string) {
-  const response = await fetch(build.url, {
-    headers: { Authorization: `Bearer ${build.token}` },
-    signal: AbortSignal.timeout(BUILD_CACHE_DOWNLOAD_TIMEOUT_MS),
-  });
-  if (!response.ok || !response.body)
-    throw new Error(`download answered ${response.status}`);
-  const hash = createHash("sha256");
-  await pipeline(
-    Readable.fromWeb(response.body as never),
-    async function* (chunks: AsyncIterable<Buffer>) {
-      for await (const chunk of chunks) {
-        hash.update(chunk);
-        yield chunk;
-      }
-    },
-    createWriteStream(file),
-  );
-  if (`sha256:${hash.digest("hex")}` !== build.digest)
-    throw new Error("download does not match its digest");
+  const stall = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const restartTimer = () => {
+    clearTimeout(timer);
+    timer = setTimeout(
+      () =>
+        stall.abort(
+          new Error(`no data for ${BUILD_CACHE_STALL_TIMEOUT_MS / 1000} s`),
+        ),
+      BUILD_CACHE_STALL_TIMEOUT_MS,
+    );
+  };
+  restartTimer();
+  try {
+    const response = await fetch(build.url, {
+      headers: { Authorization: `Bearer ${build.token}` },
+      signal: stall.signal,
+    });
+    if (!response.ok || !response.body)
+      throw new Error(`download answered ${response.status}`);
+    const hash = createHash("sha256");
+    await pipeline(
+      Readable.fromWeb(response.body as never),
+      async function* (chunks: AsyncIterable<Buffer>) {
+        for await (const chunk of chunks) {
+          restartTimer();
+          hash.update(chunk);
+          yield chunk;
+        }
+      },
+      createWriteStream(file),
+    );
+    if (`sha256:${hash.digest("hex")}` !== build.digest)
+      throw new Error("download does not match its digest");
+  } finally {
+    clearTimeout(timer);
+  }
 }

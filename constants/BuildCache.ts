@@ -7,8 +7,8 @@ export const BUILD_CACHE_UPSTREAM_OWNER = "streamyfin";
 /** How long a registry lookup may take before the app is built locally. */
 export const BUILD_CACHE_LOOKUP_TIMEOUT_MS = 15_000;
 
-/** How long one build download may take before the app is built locally. */
-export const BUILD_CACHE_DOWNLOAD_TIMEOUT_MS = 10 * 60 * 1000;
+/** How long a download may go without data before the app is built locally. */
+export const BUILD_CACHE_STALL_TIMEOUT_MS = 30_000;
 
 /** How many builds of each kind stay on disk, the most recently used first. */
 export const BUILD_CACHE_KEPT_BUILDS = 3;
