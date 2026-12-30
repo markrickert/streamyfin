@@ -46,7 +46,7 @@ jobs:
 
   build:
     needs: plan
-    if: ${{ needs.plan.outputs.builds != '[]' && needs.plan.outputs.builds != '' }}
+    if: ${{ needs.plan.outputs.builds != '[]' }}
     strategy:
       fail-fast: false
       matrix:

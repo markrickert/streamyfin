@@ -17,10 +17,7 @@ export function fingerprint(
   // As build-apps.yml: targets/ and scripts/ios hold no Android code.
   const ignore =
     platform === "android"
-      ? ["scripts/ios/**/*", "targets/**/*"].flatMap((path) => [
-          "--ignore-path",
-          path,
-        ])
+      ? ["--ignore-path", "scripts/ios/**/*", "--ignore-path", "targets/**/*"]
       : [];
   const result = spawnSync(
     "node",

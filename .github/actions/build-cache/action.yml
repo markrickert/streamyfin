@@ -51,12 +51,9 @@ runs:
           -scheme "$(basename ios/*.xcworkspace .xcworkspace)" \
           -configuration Debug -sdk "$sdk" -derivedDataPath "$derived" \
           ARCHS=arm64 ONLY_ACTIVE_ARCH=YES build
-        apps=("$derived/Build/Products/Debug-$sdk"/*.app)
-        # A move onto the other build's app would nest this one inside it.
-        rm -rf "$RUNNER_TEMP/Streamyfin.app"
-        mv "${apps[0]}" "$RUNNER_TEMP/Streamyfin.app"
         # COPYFILE_DISABLE stops macOS tar from adding AppleDouble files.
-        COPYFILE_DISABLE=1 tar -cf "$RUNNER_TEMP/app.tar" -C "$RUNNER_TEMP" Streamyfin.app
+        COPYFILE_DISABLE=1 tar -czf "$RUNNER_TEMP/app.tar.gz" \
+          -C "$derived/Build/Products/Debug-$sdk" Streamyfin.app
         # Room for the other build.
         rm -rf "$derived"
 
@@ -65,7 +62,7 @@ runs:
       env:
         TOKEN: ${{ github.token }}
         TAG: ${{ inputs.tag }}
-        FILE: ${{ inputs.platform == 'ios' && 'app.tar' || 'app.apk' }}
+        FILE: ${{ inputs.platform == 'ios' && 'app.tar.gz' || 'app.apk' }}
       run: |
         owner=$(tr '[:upper:]' '[:lower:]' <<<"$GITHUB_REPOSITORY_OWNER")
         echo "$TOKEN" | oras login ghcr.io -u "$GITHUB_ACTOR" --password-stdin

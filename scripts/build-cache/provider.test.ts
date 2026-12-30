@@ -129,25 +129,30 @@ it("still returns the build when the cleanup fails", async () => {
   );
 });
 
-it.each([
-  ["STREAMYFIN_FAKE_CAST_DEVICES", "1"],
-  ["ORG_GRADLE_PROJECT_streamyfinFakeCastDevices", "true"],
-])("builds locally with fake Cast devices (%s)", async (name, value) => {
-  process.env[name] = value;
-  try {
-    expect(
-      await calculateFingerprintHash({
-        platform: "android",
-        projectRoot: home,
-        runOptions: {},
-      }),
-    ).toBeNull();
-    expect(console.info).toHaveBeenCalledWith(
-      "[build cache] building locally: fake Cast devices are on",
-    );
-  } finally {
-    delete process.env[name];
-  }
+const CAST_ON = "fake Cast devices are on";
+const GRADLE_CAST = "ORG_GRADLE_PROJECT_streamyfinFakeCastDevices";
+
+it.each<[string, Record<string, string>, object, string]>([
+  ["--no-build-cache", {}, { buildCache: false }, "turned off"],
+  ["BUILD_CACHE=0", { BUILD_CACHE: "0" }, {}, "turned off"],
+  ["fake iOS Cast", { STREAMYFIN_FAKE_CAST_DEVICES: "1" }, {}, CAST_ON],
+  ["Gradle Cast true", { [GRADLE_CAST]: "true" }, {}, CAST_ON],
+  ["Gradle Cast 1", { [GRADLE_CAST]: "1" }, {}, CAST_ON],
+  ["Gradle Cast y", { [GRADLE_CAST]: "y" }, {}, CAST_ON],
+  ["Gradle Cast TRUE", { [GRADLE_CAST]: " TRUE " }, {}, CAST_ON],
+])("builds locally with %s", async (_, env, runOptions, why) => {
+  jest.replaceProperty(process, "env", { ...process.env, ...env });
+
+  expect(
+    await calculateFingerprintHash({
+      platform: "android",
+      projectRoot: home,
+      runOptions,
+    }),
+  ).toBeNull();
+  expect(console.info).toHaveBeenCalledWith(
+    `[build cache] building locally: ${why}`,
+  );
 });
 
 it("fingerprints without the Sentry token, as CI does", () => {
@@ -158,27 +163,6 @@ it("fingerprints without the Sentry token, as CI does", () => {
 
   expect(fingerprint("android", false)).toBe(HASH);
   expect(spawn.mock.calls[0][2]?.env?.SENTRY_AUTH_TOKEN).toBe("");
-});
-
-it.each([
-  ["--no-build-cache", { buildCache: false }, undefined],
-  ["BUILD_CACHE=0", {}, "0"],
-])("builds locally with %s", async (_, runOptions, env) => {
-  if (env) process.env.BUILD_CACHE = env;
-  try {
-    expect(
-      await calculateFingerprintHash({
-        platform: "android",
-        projectRoot: home,
-        runOptions,
-      }),
-    ).toBeNull();
-    expect(console.info).toHaveBeenCalledWith(
-      "[build cache] building locally: turned off",
-    );
-  } finally {
-    delete process.env.BUILD_CACHE;
-  }
 });
 
 it("still returns the build when the staging folder cannot be removed", async () => {
@@ -197,27 +181,6 @@ it("still returns the build when the staging folder cannot be removed", async ()
 
   expect(await resolve()).toBe(cached());
 });
-
-it.each(["1", "y", " TRUE "])(
-  "reads %p as fake Cast devices, as Gradle does",
-  async (value) => {
-    process.env.ORG_GRADLE_PROJECT_streamyfinFakeCastDevices = value;
-    try {
-      expect(
-        await calculateFingerprintHash({
-          platform: "android",
-          projectRoot: home,
-          runOptions: {},
-        }),
-      ).toBeNull();
-      expect(console.info).toHaveBeenCalledWith(
-        "[build cache] building locally: fake Cast devices are on",
-      );
-    } finally {
-      delete process.env.ORG_GRADLE_PROJECT_streamyfinFakeCastDevices;
-    }
-  },
-);
 
 it("keeps a build another run stores just before this one does", async () => {
   registry("streamyfin");

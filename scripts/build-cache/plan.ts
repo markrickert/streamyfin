@@ -9,15 +9,17 @@ import { findBuild } from "./registry";
 async function main() {
   const owner = process.env.GITHUB_REPOSITORY_OWNER;
   if (!owner) throw new Error("GITHUB_REPOSITORY_OWNER is not set");
+  /** The tag of the build CI misses, or undefined when it is published. */
+  const missingTag = async (platform: Platform, tv: boolean) => {
+    const tag = buildTag(platform, tv, fingerprint(platform, tv));
+    if (!(await findBuild(owner, tag))) return tag;
+    console.log(`${tag} is published`);
+  };
   const missing: { platform: Platform; phone?: string; tv?: string }[] = [];
   for (const platform of ["ios", "android"] as const) {
-    const tags: { phone?: string; tv?: string } = {};
-    for (const tv of [false, true]) {
-      const tag = buildTag(platform, tv, fingerprint(platform, tv));
-      if (await findBuild(owner, tag)) console.log(`${tag} is published`);
-      else tags[tv ? "tv" : "phone"] = tag;
-    }
-    if (Object.keys(tags).length > 0) missing.push({ platform, ...tags });
+    const phone = await missingTag(platform, false);
+    const tv = await missingTag(platform, true);
+    if (phone || tv) missing.push({ platform, phone, tv });
   }
   const output = `builds=${JSON.stringify(missing)}\n`;
   if (process.env.GITHUB_OUTPUT)

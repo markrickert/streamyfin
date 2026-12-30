@@ -15,7 +15,7 @@ import {
   utimesSync,
 } from "node:fs";
 import { homedir, machine } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type {
   CalculateFingerprintHashProps,
   ResolveBuildCacheProps,
@@ -26,7 +26,7 @@ import {
   BUILD_CACHE_UPSTREAM_OWNER,
 } from "../../constants/BuildCache";
 import { buildTag, fingerprint } from "./fingerprint";
-import { downloadBuild, findBuild } from "./registry";
+import { type Build, downloadBuild, findBuild } from "./registry";
 
 const log = (message: string) => console.info(`[build cache] ${message}`);
 const reason = (error: unknown) =>
@@ -100,6 +100,32 @@ function publish(staging: string, entry: string, binary: string) {
   }
 }
 
+/** Downloads `build` and unpacks it into the cache folder `entry`. */
+async function store(
+  build: Build,
+  platform: ResolveBuildCacheProps["platform"],
+  entry: string,
+  binary: string,
+) {
+  const cache = dirname(entry);
+  mkdirSync(cache, { recursive: true });
+  // Staged beside the entry, so an interrupted run leaves no half a build.
+  const staging = mkdtempSync(join(cache, ".tmp-"));
+  try {
+    if (platform === "ios") {
+      const archive = join(staging, "app.tar.gz");
+      await downloadBuild(build, archive);
+      execFileSync("tar", ["-xf", archive, "-C", staging]);
+      rmSync(archive);
+    } else {
+      await downloadBuild(build, join(staging, basename(binary)));
+    }
+    publish(staging, entry, binary);
+  } finally {
+    discard(staging);
+  }
+}
+
 /** Marks `tag` as just used, then deletes what the cache no longer needs. */
 function cleanUp(cache: string, tag: string) {
   const usedAt = (name: string) => statSync(join(cache, name)).mtimeMs;
@@ -164,30 +190,16 @@ export async function resolveBuildCache({
     return binary;
   }
   for (const owner of owners(projectRoot)) {
-    let staging: string | undefined;
     try {
       const build = await findBuild(owner, tag);
       if (!build) continue;
       log(`downloading ${tag} from ${owner}`);
-      mkdirSync(cache, { recursive: true });
-      // Staged beside the entry, so an interrupted run leaves no half a build.
-      staging = mkdtempSync(join(cache, ".tmp-"));
-      if (platform === "ios") {
-        const archive = join(staging, "app.tar");
-        await downloadBuild(build, archive);
-        execFileSync("tar", ["-xf", archive, "-C", staging]);
-        rmSync(archive);
-      } else {
-        await downloadBuild(build, join(staging, name));
-      }
-      publish(staging, entry, binary);
+      await store(build, platform, entry, binary);
       cleanUp(cache, tag);
       log(`using ${binary}`);
       return binary;
     } catch (error) {
       log(`${owner}: ${reason(error)}`);
-    } finally {
-      if (staging) discard(staging);
     }
   }
   log(`building locally: no CI build for ${tag}`);
