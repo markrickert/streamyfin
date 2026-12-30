@@ -89,6 +89,14 @@ module.exports = {
       filePath: "plugins",
       reasons: ["Files config plugins copy in at prebuild"],
     },
+    // TV_LAUNCH_LOGO_ASSET, which this file cannot import from TypeScript.
+    {
+      type: "file",
+      filePath: "assets/images/tv-launch-logo.png",
+      reasons: [
+        "Logo of the Android TV launch screen, copied in by its plugin",
+      ],
+    },
     {
       type: "dir",
       filePath: ".eas/build",

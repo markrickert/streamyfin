@@ -3,6 +3,7 @@ import path from "node:path";
 import type { HashSource } from "@expo/fingerprint";
 import { createFingerprintFromSourcesAsync } from "@expo/fingerprint/build/hash/Hash";
 import { normalizeOptionsAsync } from "@expo/fingerprint/build/Options";
+import { TV_LAUNCH_LOGO_ASSET } from "./constants/TVLaunch";
 
 const config = require("./fingerprint.config.js");
 
@@ -79,6 +80,10 @@ describe("fingerprint.config.js", () => {
   it("hashes the cached debug build workflow and its steps", () => {
     expect(hashed.has(".github/workflows/build-cache.yml")).toBe(true);
     expect(hashed.has(".github/actions/build-cache")).toBe(true);
+  });
+
+  it("hashes the logo the Android TV launch screen plugin copies in", () => {
+    expect(hashed).toContain(TV_LAUNCH_LOGO_ASSET.replace(/^\.\//, ""));
   });
 
   it("hashes every file the Expo config points to", () => {
