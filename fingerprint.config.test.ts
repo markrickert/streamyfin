@@ -76,8 +76,9 @@ describe("fingerprint.config.js", () => {
     },
   );
 
-  it("hashes the cached debug build workflow", () => {
+  it("hashes the cached debug build workflow and its steps", () => {
     expect(hashed.has(".github/workflows/build-cache.yml")).toBe(true);
+    expect(hashed.has(".github/actions/build-cache")).toBe(true);
   });
 
   it("hashes every file the Expo config points to", () => {

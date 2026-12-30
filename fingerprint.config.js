@@ -66,6 +66,11 @@ module.exports = {
     },
     {
       type: "dir",
+      filePath: ".github/actions/build-cache",
+      reasons: ["The steps that compile a cached debug build"],
+    },
+    {
+      type: "dir",
       filePath: "targets",
       reasons: ["App extension sources copied in by config plugins"],
     },

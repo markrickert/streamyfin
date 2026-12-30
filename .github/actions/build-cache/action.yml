@@ -1,0 +1,82 @@
+name: Build and publish a cached debug app
+description: >-
+  Compile one debug build, the phone's or the TV's, push it to the container
+  registry and check that it downloads without signing in.
+  `.github/workflows/build-cache.yml` runs it once for each build that a
+  platform misses, in the same job, so the second reuses what the first
+  downloaded and compiled.
+
+inputs:
+  platform:
+    description: '"ios" or "android".'
+    required: true
+  tv:
+    description: '"1" for the TV app, "0" for the phone app.'
+    required: true
+  tag:
+    description: The registry tag, which carries the fingerprint.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # --clean, because the other build's native project may still be there.
+    - name: 🛠️ Generate project files
+      shell: bash
+      env:
+        EXPO_TV: ${{ inputs.tv }}
+      run: bun run expo prebuild --platform ${{ inputs.platform }} --clean --no-install
+
+    - name: 🤖 Build the APK
+      if: inputs.platform == 'android'
+      shell: bash
+      working-directory: android
+      env:
+        EXPO_TV: ${{ inputs.tv }}
+      run: |
+        ./gradlew :app:assembleDebug
+        cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/app.apk"
+
+    - name: 🍎 Build the simulator app
+      if: inputs.platform == 'ios'
+      shell: bash
+      env:
+        EXPO_TV: ${{ inputs.tv }}
+      run: |
+        (cd ios && pod install)
+        sdk=$([ "$EXPO_TV" = 1 ] && echo appletvsimulator || echo iphonesimulator)
+        derived="$RUNNER_TEMP/DerivedData-$sdk"
+        # arm64 only: a universal simulator build doubles the compile time.
+        xcodebuild -workspace ios/*.xcworkspace \
+          -scheme "$(basename ios/*.xcworkspace .xcworkspace)" \
+          -configuration Debug -sdk "$sdk" -derivedDataPath "$derived" \
+          ARCHS=arm64 ONLY_ACTIVE_ARCH=YES build
+        apps=("$derived/Build/Products/Debug-$sdk"/*.app)
+        # A move onto the other build's app would nest this one inside it.
+        rm -rf "$RUNNER_TEMP/Streamyfin.app"
+        mv "${apps[0]}" "$RUNNER_TEMP/Streamyfin.app"
+        # COPYFILE_DISABLE stops macOS tar from adding AppleDouble files.
+        COPYFILE_DISABLE=1 tar -cf "$RUNNER_TEMP/app.tar" -C "$RUNNER_TEMP" Streamyfin.app
+        # Room for the other build.
+        rm -rf "$derived"
+
+    - name: 📤 Publish
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        TAG: ${{ inputs.tag }}
+        FILE: ${{ inputs.platform == 'ios' && 'app.tar' || 'app.apk' }}
+      run: |
+        owner=$(tr '[:upper:]' '[:lower:]' <<<"$GITHUB_REPOSITORY_OWNER")
+        echo "$TOKEN" | oras login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        cd "$RUNNER_TEMP"
+        oras push "ghcr.io/$owner/streamyfin-build-cache:$TAG" \
+          --annotation "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+          "$FILE:application/octet-stream"
+
+    # A private package answers developers as if nothing was published.
+    - name: 🌐 Check the download needs no sign-in
+      shell: bash
+      env:
+        TAG: ${{ inputs.tag }}
+      run: bun scripts/build-cache/verify.ts "$TAG"
