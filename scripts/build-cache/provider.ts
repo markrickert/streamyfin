@@ -67,7 +67,10 @@ function owners(projectRoot: string): string[] {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
     });
-    const owner = /github\.com[:/]([^/]+)\//.exec(origin)?.[1].toLowerCase();
+    // An ssh:// URL may carry a port, as ssh.github.com:443 for port 443.
+    const owner = /github\.com(?::\d+\/|[:/])([^/]+)\//
+      .exec(origin)?.[1]
+      .toLowerCase();
     if (owner && owner !== BUILD_CACHE_UPSTREAM_OWNER)
       return [BUILD_CACHE_UPSTREAM_OWNER, owner];
   } catch {}

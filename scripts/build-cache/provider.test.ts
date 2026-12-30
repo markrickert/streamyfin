@@ -74,6 +74,24 @@ it("downloads the upstream build once, then uses the local copy", async () => {
   expect(requests).toEqual([]);
 });
 
+it.each<[string, string]>([
+  ["https://github.com/Me/streamyfin.git", "me"],
+  ["git@github.com:me/streamyfin.git", "me"],
+  ["ssh://git@github.com/me/streamyfin.git", "me"],
+  // The port must not pass for the owner: github.com/22 and /443 are accounts.
+  ["ssh://git@github.com:22/me/streamyfin.git", "me"],
+  ["ssh://git@ssh.github.com:443/me/streamyfin.git", "me"],
+])("asks upstream, then the owner of %s", async (origin, owner) => {
+  registry("nobody");
+  jest.spyOn(childProcess, "execFileSync").mockReturnValue(`${origin}\n`);
+
+  expect(await resolve()).toBeNull();
+  expect(requests.map((url) => /repository:([^/]+)\//.exec(url)?.[1])).toEqual([
+    "streamyfin",
+    owner,
+  ]);
+});
+
 it("builds locally when nobody published the fingerprint", async () => {
   registry("someone-else");
 
