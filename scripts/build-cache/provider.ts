@@ -71,6 +71,18 @@ function owners(projectRoot: string): string[] {
   return [BUILD_CACHE_UPSTREAM_OWNER];
 }
 
+/**
+ * Removes a staging folder. A failure must not replace the build or the local
+ * fallback, and a later cleanup deletes what stays behind.
+ */
+function discard(staging: string) {
+  try {
+    rmSync(staging, { recursive: true, force: true });
+  } catch (error) {
+    log(`cleanup failed: ${reason(error)}`);
+  }
+}
+
 /** Marks `tag` as just used, then deletes what the cache no longer needs. */
 function cleanUp(cache: string, tag: string) {
   const usedAt = (name: string) => statSync(join(cache, name)).mtimeMs;
@@ -162,7 +174,7 @@ export async function resolveBuildCache({
     } catch (error) {
       log(`${owner}: ${reason(error)}`);
     } finally {
-      if (staging) rmSync(staging, { recursive: true, force: true });
+      if (staging) discard(staging);
     }
   }
   log(`building locally: no CI build for ${tag}`);

@@ -194,3 +194,20 @@ it.each([
     delete process.env.BUILD_CACHE;
   }
 });
+
+it("still returns the build when the staging folder cannot be removed", async () => {
+  const fetch = registry("streamyfin");
+  const answer = fetch.getMockImplementation();
+  // Another run stores the build meanwhile, which leaves this one's staging.
+  fetch.mockImplementation(async (input) => {
+    if (String(input).includes("/blobs/")) seed(tag, 0);
+    return answer!(input);
+  });
+  const remove = fs.rmSync;
+  jest.spyOn(fs, "rmSync").mockImplementation((target, options) => {
+    if (String(target).includes(".tmp-")) throw new Error("EACCES");
+    remove(target, options);
+  });
+
+  expect(await resolve()).toBe(cached());
+});
