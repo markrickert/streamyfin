@@ -8,7 +8,6 @@ import {
 export interface Artifact extends ReleaseArtifact {
   size_in_bytes?: number;
   expires_at?: string;
-  archive_download_url?: string;
 }
 export interface RunContext extends ReleaseContext {
   currentBranch?: string;
@@ -29,43 +28,35 @@ const isSameRepo = (artifact: Artifact, ctx: RunContext) =>
   artifact.workflow_run?.repository_id === ctx.repositoryId &&
   artifact.workflow_run.head_repository_id === ctx.repositoryId;
 
-const usableSources = (
-  artifacts: Artifact[],
-  ctx: RunContext,
-  rejected?: (artifact: Artifact, reason: string) => void,
-): Artifact[] =>
-  artifacts.filter((artifact) => {
-    if (artifact.expired === false && isSameRepo(artifact, ctx)) return true;
-    rejected?.(
-      artifact,
-      artifact.expired === false
-        ? "wrong repository"
-        : artifact.expired
-          ? "expired"
-          : "missing expiry status",
-    );
-    return false;
-  });
-
-/** Lists non-expired local candidates from any branch in this repository. */
+/** Lists non-expired local candidates from any branch, newest first. */
 export const localSources = (
   artifacts: Artifact[],
   ctx: RunContext,
   rejected?: (artifact: Artifact, reason: string) => void,
 ): Artifact[] =>
-  usableSources(artifacts, ctx, rejected).sort((a, b) =>
-    b.created_at.localeCompare(a.created_at),
-  );
+  artifacts
+    .filter((artifact) => {
+      if (artifact.expired === false && isSameRepo(artifact, ctx)) return true;
+      rejected?.(
+        artifact,
+        artifact.expired === false
+          ? "wrong repository"
+          : artifact.expired
+            ? "expired"
+            : "missing expiry status",
+      );
+      return false;
+    })
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
 
 /** Picks the newest artifact from the PR, develop, or the current CI branch. */
 export const pickSource = (
   artifacts: Artifact[],
   ctx: RunContext,
 ): Artifact | undefined => {
-  const usable = usableSources(artifacts, ctx);
+  const usable = localSources(artifacts, ctx);
   if (ctx.pullRequest) return pickRelease(usable, ctx);
 
-  usable.sort((a, b) => b.created_at.localeCompare(a.created_at));
   return usable.find(
     (a) =>
       a.workflow_run.head_branch === TRUSTED_BRANCH ||

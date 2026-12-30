@@ -85,3 +85,9 @@ export const redact = (
     "[redacted]",
   );
 };
+
+export const redactLine = (
+  message: string,
+  env: Record<string, string | undefined>,
+  token?: string,
+) => redact(message, env, token).replace(/\s+/g, " ").trim();

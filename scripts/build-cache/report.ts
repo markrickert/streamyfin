@@ -2,7 +2,7 @@ import {
   DOWNLOAD_PROGRESS_INTERVAL_MS,
   DOWNLOAD_PROGRESS_PERCENT,
 } from "../../constants/BuildCache";
-import { redact } from "./process";
+import { redactLine } from "./process";
 
 export type Report = (message: string) => void;
 
@@ -11,10 +11,7 @@ export function cacheLogger(
   env: Record<string, string | undefined> = process.env,
   token?: string,
 ): Report {
-  return (message) =>
-    write(
-      `[build cache] ${redact(message, env, token).replace(/\s+/g, " ").trim()}`,
-    );
+  return (message) => write(`[build cache] ${redactLine(message, env, token)}`);
 }
 
 export const formatBytes = (bytes: number) =>

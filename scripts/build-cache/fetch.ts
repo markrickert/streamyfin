@@ -53,6 +53,7 @@ import {
   errorMessage,
   type RunProcess,
   redact,
+  redactLine,
   repoRoot,
 } from "./process";
 import {
@@ -258,29 +259,6 @@ function retire(
   }
 }
 
-const removePruneEntry = (
-  entryPath: string,
-  entryName: string,
-  expected: string,
-  removed: string[],
-  skipped: PruneSkippedEntry[],
-  keepIfFresh?: () => boolean,
-): "removed" | "missing" | "failed" | "kept" => {
-  try {
-    const trash = retire(entryPath, expected, keepIfFresh);
-    if (trash === recentlyUsed) return "kept";
-    if (!trash) return "failed";
-    rmEntry(trash);
-    removed.push(entryName);
-    return "removed";
-  } catch (error) {
-    const code = errorCode(error);
-    if (code === "ENOENT") return "missing";
-    skipped.push({ name: entryName, code: code ?? "UNKNOWN" });
-    return "failed";
-  }
-};
-
 /**
  * Removes leaked `.tmp-*` / `.trash-*` directories older than 1 hour, removes
  * cache entries not accessed for 7 days, and evicts the least-recently-accessed
@@ -318,6 +296,25 @@ export const prune = (deps: Partial<FetchDeps> = {}): PruneResult => {
   const skipped: PruneSkippedEntry[] = [];
   let freedBytes = 0;
   let unremovableBytes = 0;
+  const evict = (
+    entry: { name: string; path: string; identity: string; size: number },
+    keepIfFresh?: () => boolean,
+  ): "removed" | "missing" | "failed" | "kept" => {
+    try {
+      const trash = retire(entry.path, entry.identity, keepIfFresh);
+      if (trash === recentlyUsed) return "kept";
+      if (!trash) return "failed";
+      rmEntry(trash);
+      removed.push(entry.name);
+      freedBytes += entry.size;
+      return "removed";
+    } catch (error) {
+      const code = errorCode(error);
+      if (code === "ENOENT") return "missing";
+      skipped.push({ name: entry.name, code: code ?? "UNKNOWN" });
+      return "failed";
+    }
+  };
   const entries: Array<{
     name: string;
     path: string;
@@ -350,18 +347,12 @@ export const prune = (deps: Partial<FetchDeps> = {}): PruneResult => {
       }
       if (temporary) {
         if (nowMs - stat.mtimeMs > TEMP_ENTRY_TTL_MS) {
-          size = directorySize(entryPath);
-          if (
-            removePruneEntry(
-              entryPath,
-              entryName,
-              statIdentity(stat),
-              removed,
-              skipped,
-            ) === "removed"
-          ) {
-            freedBytes += size;
-          }
+          evict({
+            name: entryName,
+            path: entryPath,
+            identity: statIdentity(stat),
+            size: directorySize(entryPath),
+          });
         }
         continue;
       }
@@ -388,20 +379,11 @@ export const prune = (deps: Partial<FetchDeps> = {}): PruneResult => {
 
   for (const entry of entries) {
     if (nowMs - entry.lastUsedMs > CACHE_TTL_MS) {
-      const outcome = removePruneEntry(
-        entry.path,
-        entry.name,
-        entry.identity,
-        removed,
-        skipped,
-        () => {
-          entry.lastUsedMs = readLastUsedMs(entry.path);
-          return nowMs - entry.lastUsedMs <= CACHE_TTL_MS;
-        },
-      );
-      if (outcome === "removed") {
-        freedBytes += entry.size;
-      } else if (outcome === "kept") {
+      const outcome = evict(entry, () => {
+        entry.lastUsedMs = readLastUsedMs(entry.path);
+        return nowMs - entry.lastUsedMs <= CACHE_TTL_MS;
+      });
+      if (outcome === "kept") {
         live.push(entry);
       } else if (outcome === "failed") {
         unremovableBytes += entry.size;
@@ -417,19 +399,7 @@ export const prune = (deps: Partial<FetchDeps> = {}): PruneResult => {
 
   for (const entry of live) {
     if (remainingBytes <= maxBytes) break;
-    const outcome = removePruneEntry(
-      entry.path,
-      entry.name,
-      entry.identity,
-      removed,
-      skipped,
-    );
-    if (outcome !== "failed") {
-      remainingBytes -= entry.size;
-    }
-    if (outcome === "removed") {
-      freedBytes += entry.size;
-    }
+    if (evict(entry) !== "failed") remainingBytes -= entry.size;
   }
 
   return { removed, remainingBytes, freedBytes, skipped };
@@ -508,19 +478,16 @@ function cached(
     writeFileSync(lease, "");
     holdLease(lease);
     if (
-      readdirSync(dir).some(liveRetirement) ||
-      identity(dir) !== original ||
-      !existsSync(lease)
+      !readdirSync(dir).some(liveRetirement) &&
+      identity(dir) === original &&
+      existsSync(lease)
     ) {
-      if (!alreadyHeld) dropLease(lease);
-      return null;
+      touchEntry(dir, (deps.now ?? Date.now)());
+      return binary;
     }
-    touchEntry(dir, (deps.now ?? Date.now)());
-    return binary;
-  } catch {
-    if (!alreadyHeld) dropLease(lease);
-    return null;
-  }
+  } catch {}
+  if (!alreadyHeld) dropLease(lease);
+  return null;
 }
 
 function publish(
@@ -808,12 +775,12 @@ function failureReason(
     report(error.details);
   }
   const detail = errorMessage(error);
-  const reason = redact(
+  const reason = redactLine(
     error instanceof GitHubHttpError ? error.hint : `${detail} ${hint}`,
     env,
     token,
   );
   if (env.STREAMYFIN_BUILD_CACHE_DEBUG === "1" && deps.stderr)
     deps.stderr(redact(String((error as Error).stack), env, token));
-  return reason.replace(/\s+/g, " ").trim();
+  return reason;
 }

@@ -317,7 +317,7 @@ jobs:
                     repo: context.repo.repo,
                     run_id: latestAppsRun.id
                   });
-                  allArtifacts.push(...artifacts.artifacts.filter(artifact => !artifact.name.startsWith('streamyfin-cache-')));
+                  allArtifacts.push(...artifacts.artifacts);
                 } catch (error) {
                   console.log(`Failed to get apps artifacts for run ${latestAppsRun.id}:`, error.message);
                 }
@@ -342,7 +342,7 @@ jobs:
                       repo: context.repo.repo,
                       run_id: latestAndroidRun.id
                     });
-                    allArtifacts.push(...artifacts.artifacts.filter(artifact => !artifact.name.startsWith('streamyfin-cache-')));
+                    allArtifacts.push(...artifacts.artifacts);
                   } catch (error) {
                     console.log(`Failed to get Android artifacts for run ${latestAndroidRun.id}:`, error.message);
                   }
@@ -367,13 +367,16 @@ jobs:
                       repo: context.repo.repo,
                       run_id: latestIOSRun.id
                     });
-                    allArtifacts.push(...artifacts.artifacts.filter(artifact => !artifact.name.startsWith('streamyfin-cache-')));
+                    allArtifacts.push(...artifacts.artifacts);
                   } catch (error) {
                     console.log(`Failed to get iOS artifacts for run ${latestIOSRun.id}:`, error.message);
                   }
                 }
               }
             }
+
+            // Local build cache artifacts are listed in their own section.
+            allArtifacts = allArtifacts.filter(artifact => !artifact.name.startsWith('streamyfin-cache-'));
 
             console.log(`Collected ${allArtifacts.length} total artifacts from all builds`);
 

@@ -9,7 +9,7 @@ import type {
 import { AndroidConfig, IOSConfig } from "expo/config-plugins";
 import { expo } from "../../app.json";
 import { deviceAbis, resolveLatestBuildToolsDir } from "./android-abi";
-import { fetchVariant, InspectionUnavailable, resolveCacheDir } from "./fetch";
+import { fetchVariant, InspectionUnavailable } from "./fetch";
 import { hashFor } from "./fingerprint";
 import { childEnvironment, defaultRun, errorMessage } from "./process";
 import { cacheLogger, formatDuration, type Report } from "./report";
@@ -322,7 +322,6 @@ function selection(props: Props, v: Variant) {
     );
   return {
     projectRoot: props.projectRoot,
-    cacheDir: resolveCacheDir(),
     required,
     inspect: (path: string) => inspectProduct(path, v, props.projectRoot),
   };
@@ -377,9 +376,8 @@ export async function resolveBuildCache(props: ResolveBuildCacheProps) {
     // Native edits can land after handoff to Expo. Rechecking here would add a
     // full fingerprint pass to every hit and still leave that window open.
     report("debug bundle: loads from Metro");
-    const path = r.path;
-    report(`using cached build ${path}`);
-    return path;
+    report(`using cached build ${r.path}`);
+    return r.path;
   } catch (e) {
     return miss(report, e, hint);
   }

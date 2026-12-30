@@ -1,7 +1,7 @@
 /** Shared GitHub Actions API helpers for build-cache and CI scripts. */
 import { DOWNLOAD_TIMEOUT_MS } from "../../constants/BuildCache";
 import type { Artifact } from "./pick";
-import { redact } from "./process";
+import { redactLine } from "./process";
 
 export type TokenSource = "GITHUB_TOKEN env" | "gh auth token" | "none";
 export const LOGIN_HINT = "Run gh auth login or set GITHUB_TOKEN.";
@@ -23,8 +23,7 @@ export async function httpError(
 ) {
   const { pathname, origin } = new URL(url);
   const repo = pathname.split("/").slice(2, 4).join("/");
-  const safe = (text: string) =>
-    redact(text, process.env, token).replace(/\s+/g, " ").trim();
+  const safe = (text: string) => redactLine(text, process.env, token);
   const { status, headers } = response;
   // A storage error can carry a large blob. Only GitHub returns API diagnostics.
   if (origin !== "https://api.github.com") {

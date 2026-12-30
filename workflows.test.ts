@@ -1685,9 +1685,9 @@ describe("local build-cache producers", () => {
     }
     for (const block of comment.split("listWorkflowRunArtifacts({").slice(1)) {
       expect(block.slice(0, block.indexOf("});"))).toContain("per_page: 100");
-      expect(block.split("allArtifacts.push(")[1].split(";")[0]).toContain(
-        "!artifact.name.startsWith('streamyfin-cache-')",
-      );
     }
+    expect(comment).toContain(
+      "allArtifacts = allArtifacts.filter(artifact => !artifact.name.startsWith('streamyfin-cache-'))",
+    );
   });
 });
