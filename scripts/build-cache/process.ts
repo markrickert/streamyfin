@@ -25,8 +25,7 @@ export type RunProcess = (
 ) => ProcessResult;
 
 export type BinaryResult =
-  | { path: string; reason?: undefined }
-  | { path: null; reason: string };
+  { path: string; reason?: undefined } | { path: null; reason: string };
 
 /** Returns the repository root directory. */
 export const repoRoot = (): string => ROOT;

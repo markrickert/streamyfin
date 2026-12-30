@@ -1534,7 +1534,9 @@ describe("local build-cache producers", () => {
     const listArtifactsForRepo = jest.fn();
     const repositoryId = 123;
     const failedName = `streamyfin-cache-android-phone-debug-device-debugkey-r1-fp-${hashes["android-phone"]}`;
-    const paginate = jest.fn(async (_endpoint, { name }) => {
+    const paginate = jest.fn(async (endpoint, { name }) => {
+      // The comment step pages through the existing comments as well.
+      if (endpoint !== listArtifactsForRepo) return [];
       if (name === failedName) {
         throw Object.assign(new Error("Service unavailable"), { status: 503 });
       }
@@ -1631,7 +1633,9 @@ describe("local build-cache producers", () => {
     expect(body).toContain(
       "<details>\n<summary>Development builds (Debug)</summary>",
     );
-    expect(paginate).toHaveBeenCalledTimes(VARIANTS.length);
+    expect(
+      paginate.mock.calls.filter(([e]) => e === listArtifactsForRepo),
+    ).toHaveLength(VARIANTS.length);
     for (const variant of VARIANTS) {
       const hash = hashes[`${variant.os}-${variant.form}`];
       expect(paginate).toHaveBeenCalledWith(

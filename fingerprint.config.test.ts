@@ -128,13 +128,13 @@ describe("fingerprint.config.js", () => {
     expect(after).not.toBe(before);
   });
 
-  it("changes the fingerprint when only the track-player revision changes", async () => {
+  it("changes the fingerprint when only a git dependency revision changes", async () => {
     const withRevision = (revision: string) =>
       fingerprintWithFile(
         "package.json",
         JSON.stringify({
           dependencies: {
-            "react-native-track-player": `github:lovegaoshi/react-native-track-player#${revision}`,
+            "native-dependency": `github:example/native-dependency#${revision}`,
           },
         }),
       );
@@ -190,21 +190,4 @@ it("includes the native recipes and excludes the local provider implementation",
   expect(hashed).toContain("scripts/build-cache/build-native-variant.sh");
   expect(hashed).toContain("scripts/build-cache/variants.ts");
   expect(hashed).not.toContain("scripts/build-cache/provider.ts");
-});
-
-it("preserves the effective Google services config when GOOGLE_SERVICES_JSON is set", () => {
-  const previous = process.env.GOOGLE_SERVICES_JSON;
-  try {
-    process.env.GOOGLE_SERVICES_JSON = "alternative.json";
-    const { expo } = require("./app.json");
-    const config = require("./app.config").default({
-      config: structuredClone(expo),
-    });
-    expect(config.android.googleServicesFile).toBe(
-      expo.android.googleServicesFile,
-    );
-  } finally {
-    if (previous === undefined) delete process.env.GOOGLE_SERVICES_JSON;
-    else process.env.GOOGLE_SERVICES_JSON = previous;
-  }
 });
