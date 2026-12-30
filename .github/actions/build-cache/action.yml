@@ -65,9 +65,10 @@ runs:
         FILE: ${{ inputs.platform == 'ios' && 'app.tar.gz' || 'app.apk' }}
       run: |
         owner=$(tr '[:upper:]' '[:lower:]' <<<"$GITHUB_REPOSITORY_OWNER")
-        echo "$TOKEN" | oras login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
         cd "$RUNNER_TEMP"
-        oras push "ghcr.io/$owner/streamyfin-build-cache:$TAG" \
+        # Not oras login, which leaves the token on disk for the next build.
+        echo "$TOKEN" | oras push "ghcr.io/$owner/streamyfin-build-cache:$TAG" \
+          --username "$GITHUB_ACTOR" --password-stdin \
           --annotation "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
           "$FILE:application/octet-stream"
 

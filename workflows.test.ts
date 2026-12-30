@@ -1466,3 +1466,16 @@ test("build-cache.yml skips a branch that lacks the cache scripts", () => {
   // Without the step, an empty matrix, which the build job would reject.
   expect(plan).toContain("builds: ${{ steps.plan.outputs.builds || '[]' }}");
 });
+
+// oras login writes the token to the runner's disk, where the TV build that
+// follows in the same job could read it and publish with it.
+test("the build cache action never stores its registry token", () => {
+  const action = withoutComments(
+    readFileSync(join(root, ".github/actions/build-cache/action.yml"), "utf8"),
+  );
+
+  expect(action).not.toContain("oras login");
+  expect(runOf(action, "📤 Publish")).toMatch(
+    /echo "\$TOKEN" \| oras push [\s\S]* --password-stdin/,
+  );
+});
