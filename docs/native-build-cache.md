@@ -1,0 +1,47 @@
+# Reuse CI's debug builds
+
+Most changes to Streamyfin only touch JavaScript, so you don't need to compile
+the native app for them. `bun run ios`, `ios:tv`, `android` and `android:tv`
+download a debug build that CI has already compiled, install it, and load your
+JavaScript from Metro. You don't have to set anything up or sign in.
+
+## How a build is matched
+
+A [fingerprint](../fingerprint.config.js) is a hash of everything that goes into
+the native app. A CI build is used only when its fingerprint matches yours. If
+you change native code or a native dependency, your fingerprint changes and Expo
+compiles the app on your machine until CI publishes a matching build.
+
+The command looks in three places, in this order:
+
+1. `~/.streamyfin/build-cache`, where earlier downloads are kept.
+2. The builds published by `streamyfin`.
+3. The builds published by your fork, meaning the owner of your `origin` remote.
+
+If none of them has a match, or a download fails, Expo compiles as usual. The
+lines starting with `[build cache]` in your terminal say what happened.
+
+## When it always compiles
+
+- Release builds.
+- iOS and tvOS on an Intel Mac, because CI builds simulator apps for Apple
+  silicon only.
+- When `STREAMYFIN_FAKE_CAST_DEVICES=1` is set.
+- When `STREAMYFIN_BUILD_CACHE=0` is set.
+
+Set `STREAMYFIN_BUILD_CACHE=0` if you edit the generated `ios` or `android`
+folders by hand. The fingerprint ignores those folders, so a downloaded build
+would not include your edits.
+
+The cache covers the iOS and tvOS simulators and Android. A physical iPhone,
+iPad or Apple TV needs a local build.
+
+## Where the builds come from
+
+`.github/workflows/build-cache.yml` publishes them to GitHub's container
+registry, in a package named `streamyfin-build-cache`. It runs on pushes to
+`develop` and `master`, on pull requests to those branches from the same
+repository, and when started by hand. It only builds what is missing.
+
+To free disk space, delete `~/.streamyfin/build-cache`. The next run downloads
+what it needs again.

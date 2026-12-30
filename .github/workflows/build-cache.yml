@@ -1,0 +1,139 @@
+name: 🗃️ Debug build cache
+
+# Publishes the debug builds that `bun run ios` and `bun run android` download
+# instead of compiling. See docs/native-build-cache.md.
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [develop, master]
+  push:
+    branches: [develop, master]
+
+jobs:
+  plan:
+    # A fork pull request gets a read-only token, so it has nothing to publish.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    outputs:
+      builds: ${{ steps.plan.outputs.builds }}
+    steps:
+      - name: 📥 Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          show-progress: false
+          persist-credentials: false
+
+      - name: 🍞 Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          # renovate: datasource=npm depName=bun
+          bun-version: "1.5.0"
+
+      - name: 📦 Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: 🔎 Find the missing builds
+        id: plan
+        run: bun scripts/build-cache/plan.ts
+
+  build:
+    needs: plan
+    if: ${{ needs.plan.outputs.builds != '[]' && needs.plan.outputs.builds != '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.builds) }}
+    name: ${{ matrix.tag }}
+    runs-on: ${{ matrix.platform == 'ios' && fromJSON(vars.IOS_RUNNER || '"xcode-27"') || 'ubuntu-26.04' }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    env:
+      EXPO_TV: ${{ matrix.tv }}
+    steps:
+      - name: 📥 Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          show-progress: false
+          persist-credentials: false
+
+      - name: 🍞 Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          # renovate: datasource=npm depName=bun
+          bun-version: "1.5.0"
+
+      - name: 🗑️ Free Disk Space
+        if: matrix.platform == 'android'
+        uses: BRAINSia/free-disk-space@7048ffbf50819342ac964ef3998a51c2564a8a75 # v2.1.3
+        with:
+          tool-cache: false
+          mandb: true
+          android: false
+          dotnet: true
+          haskell: true
+          large-packages: false
+          docker-images: true
+          swap-storage: false
+
+      - name: ☕ Set up JDK 17
+        if: matrix.platform == 'android'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: 📦 Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: 🛠️ Generate project files
+        run: bun run expo prebuild --platform ${{ matrix.platform }} --no-install
+
+      - name: 🤖 Build the APK
+        if: matrix.platform == 'android'
+        working-directory: android
+        run: |
+          ./gradlew :app:assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/app.apk"
+
+      - name: 🍎 Build the simulator app
+        if: matrix.platform == 'ios'
+        run: |
+          (cd ios && pod install)
+          sdk=$([ "$EXPO_TV" = 1 ] && echo appletvsimulator || echo iphonesimulator)
+          derived="$RUNNER_TEMP/DerivedData"
+          # arm64 only: a universal simulator build doubles the compile time.
+          xcodebuild -workspace ios/*.xcworkspace \
+            -scheme "$(basename ios/*.xcworkspace .xcworkspace)" \
+            -configuration Debug -sdk "$sdk" -derivedDataPath "$derived" \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES build
+          apps=("$derived/Build/Products/Debug-$sdk"/*.app)
+          mv "${apps[0]}" "$RUNNER_TEMP/Streamyfin.app"
+          # COPYFILE_DISABLE stops macOS tar from adding AppleDouble files.
+          COPYFILE_DISABLE=1 tar -cf "$RUNNER_TEMP/app.tar" -C "$RUNNER_TEMP" Streamyfin.app
+
+      - name: 🧰 Set up ORAS
+        uses: oras-project/setup-oras@22ce207df3b08e061f537244349aac6ae1d214f6 # v1.2.4
+
+      - name: 📤 Publish
+        env:
+          TOKEN: ${{ github.token }}
+          TAG: ${{ matrix.tag }}
+          FILE: ${{ matrix.platform == 'ios' && 'app.tar' || 'app.apk' }}
+        run: |
+          owner=$(tr '[:upper:]' '[:lower:]' <<<"$GITHUB_REPOSITORY_OWNER")
+          echo "$TOKEN" | oras login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          cd "$RUNNER_TEMP"
+          oras push "ghcr.io/$owner/streamyfin-build-cache:$TAG" \
+            --annotation "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "$FILE:application/octet-stream"
