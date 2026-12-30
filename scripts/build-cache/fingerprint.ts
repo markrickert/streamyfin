@@ -27,7 +27,9 @@ export function fingerprint(
     [cli, "fingerprint:generate", "--platform", platform, ...ignore],
     {
       cwd: projectRoot,
-      env: { ...process.env, EXPO_TV: tv ? "1" : "0" },
+      // CI has no Sentry token, and app.config.ts changes with one. Empty rather
+      // than unset, so a .env file cannot bring it back.
+      env: { ...process.env, EXPO_TV: tv ? "1" : "0", SENTRY_AUTH_TOKEN: "" },
       encoding: "utf8",
       maxBuffer: 64 * 1024 * 1024,
     },

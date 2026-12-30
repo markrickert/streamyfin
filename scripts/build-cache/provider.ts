@@ -8,8 +8,11 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   renameSync,
   rmSync,
+  statSync,
+  utimesSync,
 } from "node:fs";
 import { homedir, machine } from "node:os";
 import { join } from "node:path";
@@ -17,7 +20,11 @@ import type {
   CalculateFingerprintHashProps,
   ResolveBuildCacheProps,
 } from "expo/config";
-import { BUILD_CACHE_UPSTREAM_OWNER } from "../../constants/BuildCache";
+import {
+  BUILD_CACHE_KEPT_BUILDS,
+  BUILD_CACHE_STALE_STAGING_MS,
+  BUILD_CACHE_UPSTREAM_OWNER,
+} from "../../constants/BuildCache";
 import { buildTag, fingerprint } from "./fingerprint";
 import { downloadBuild, findBuild } from "./registry";
 
@@ -32,8 +39,11 @@ function skipReason({ platform, runOptions }: CalculateFingerprintHashProps) {
   if (process.env.STREAMYFIN_BUILD_CACHE === "0") return "turned off";
   // A release build embeds its JS bundle; a debug one loads it from Metro.
   if (!/debug$/i.test(mode)) return "only debug builds are cached";
-  // The fingerprint does not see this switch, which changes the native code.
-  if (process.env.STREAMYFIN_FAKE_CAST_DEVICES === "1")
+  // The fingerprint sees neither switch (iOS, Android), which change native code.
+  if (
+    process.env.STREAMYFIN_FAKE_CAST_DEVICES === "1" ||
+    process.env.ORG_GRADLE_PROJECT_streamyfinFakeCastDevices === "true"
+  )
     return "fake Cast devices are on";
   if (platform === "ios" && machine() !== "arm64")
     return "CI builds simulator apps for Apple silicon only";
@@ -53,6 +63,33 @@ function owners(projectRoot: string): string[] {
       return [BUILD_CACHE_UPSTREAM_OWNER, owner];
   } catch {}
   return [BUILD_CACHE_UPSTREAM_OWNER];
+}
+
+/** Marks `tag` as just used, then deletes what the cache no longer needs. */
+function cleanUp(cache: string, tag: string) {
+  const usedAt = (name: string) => statSync(join(cache, name)).mtimeMs;
+  const remove = (name: string) =>
+    rmSync(join(cache, name), { recursive: true, force: true });
+  try {
+    const now = new Date();
+    utimesSync(join(cache, tag), now, now);
+    const names = readdirSync(cache);
+    const staleBefore = now.getTime() - BUILD_CACHE_STALE_STAGING_MS;
+    for (const name of names)
+      if (name.startsWith(".tmp-") && usedAt(name) < staleBefore) remove(name);
+    const kind = tag.slice(0, tag.lastIndexOf("-") + 1);
+    const older = names
+      .filter((name) => name.startsWith(kind) && name !== tag)
+      .sort((a, b) => usedAt(b) - usedAt(a))
+      .slice(BUILD_CACHE_KEPT_BUILDS - 1);
+    for (const name of older) {
+      // Renamed first, so a killed cleanup leaves no half a build to install.
+      renameSync(join(cache, name), join(cache, `.tmp-${name}`));
+      remove(`.tmp-${name}`);
+    }
+  } catch (error) {
+    log(`cleanup failed: ${reason(error)}`);
+  }
 }
 
 export async function calculateFingerprintHash(
@@ -87,6 +124,7 @@ export async function resolveBuildCache({
   const name = platform === "ios" ? "Streamyfin.app" : "app.apk";
   const binary = join(entry, name);
   if (existsSync(binary)) {
+    cleanUp(cache, tag);
     log(`using ${binary}`);
     return binary;
   }
@@ -107,8 +145,12 @@ export async function resolveBuildCache({
       } else {
         await downloadBuild(build, join(staging, name));
       }
-      rmSync(entry, { recursive: true, force: true });
-      renameSync(staging, entry);
+      // Another run may have stored it meanwhile and be installing it.
+      if (!existsSync(binary)) {
+        rmSync(entry, { recursive: true, force: true });
+        renameSync(staging, entry);
+      }
+      cleanUp(cache, tag);
       log(`using ${binary}`);
       return binary;
     } catch (error) {

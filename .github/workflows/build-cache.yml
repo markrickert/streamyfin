@@ -137,3 +137,8 @@ jobs:
           oras push "ghcr.io/$owner/streamyfin-build-cache:$TAG" \
             --annotation "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             "$FILE:application/octet-stream"
+
+      - name: 🌐 Check the download needs no sign-in
+        env:
+          TAG: ${{ matrix.tag }}
+        run: bun scripts/build-cache/verify.ts "$TAG"

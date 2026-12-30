@@ -26,12 +26,14 @@ lines starting with `[build cache]` in your terminal say what happened.
 - Release builds.
 - iOS and tvOS on an Intel Mac, because CI builds simulator apps for Apple
   silicon only.
-- When `STREAMYFIN_FAKE_CAST_DEVICES=1` is set.
+- When fake Cast devices are on, with `STREAMYFIN_FAKE_CAST_DEVICES=1` or
+  `ORG_GRADLE_PROJECT_streamyfinFakeCastDevices=true`.
 - When `STREAMYFIN_BUILD_CACHE=0` is set.
 
-Set `STREAMYFIN_BUILD_CACHE=0` if you edit the generated `ios` or `android`
-folders by hand. The fingerprint ignores those folders, so a downloaded build
-would not include your edits.
+Set `STREAMYFIN_BUILD_CACHE=0` if you edit files by hand in the generated `ios`
+or `android` folders, or in `node_modules`. The fingerprint does not see those
+edits, so a downloaded build would not include them. Changes saved in `patches/`
+are seen.
 
 The cache covers the iOS and tvOS simulators and Android. A physical iPhone,
 iPad or Apple TV needs a local build.
@@ -43,5 +45,9 @@ registry, in a package named `streamyfin-build-cache`. It runs on pushes to
 `develop` and `master`, on pull requests to those branches from the same
 repository, and when started by hand. It only builds what is missing.
 
-To free disk space, delete `~/.streamyfin/build-cache`. The next run downloads
-what it needs again.
+## Disk space
+
+`~/.streamyfin/build-cache` keeps the three builds you used last of each kind:
+iOS, tvOS, Android phone and Android TV. Older ones are deleted when you use
+another build of the same kind. To free all the space, delete the folder. The
+next run downloads what it needs again.

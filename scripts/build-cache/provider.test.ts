@@ -1,11 +1,13 @@
 /**
  * @jest-environment node
  */
+import childProcess from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { resolveBuildCache } from "./provider";
+import { fingerprint } from "./fingerprint";
+import { calculateFingerprintHash, resolveBuildCache } from "./provider";
 
 const APK = "apk bytes";
 const HASH = "a".repeat(40);
@@ -37,8 +39,17 @@ const resolve = () =>
     runOptions: {},
   });
 
-const cached = () =>
-  path.join(home, ".streamyfin", "build-cache", tag, "app.apk");
+const cache = () => path.join(home, ".streamyfin", "build-cache");
+const cached = () => path.join(cache(), tag, "app.apk");
+
+/** Puts a folder in the cache that was last used `hoursAgo`. */
+const seed = (name: string, hoursAgo: number) => {
+  const folder = path.join(cache(), name);
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, "app.apk"), APK);
+  const used = new Date(Date.now() - hoursAgo * 60 * 60 * 1000);
+  fs.utimesSync(folder, used, used);
+};
 
 beforeEach(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), "build-cache-"));
@@ -73,7 +84,92 @@ it("keeps nothing from a download that does not match its digest", async () => {
   registry("streamyfin", "truncated");
 
   expect(await resolve()).toBeNull();
-  expect(fs.readdirSync(path.join(home, ".streamyfin", "build-cache"))).toEqual(
-    [],
+  expect(fs.readdirSync(cache())).toEqual([]);
+});
+
+it.each(["a download", "a local copy"])(
+  "keeps the three builds of a kind used last after %s",
+  async (source) => {
+    registry("streamyfin");
+    // The oldest of all until this run uses it.
+    if (source === "a local copy") seed(tag, 99);
+    seed("android-phone-old", 3);
+    seed("android-phone-recent", 1);
+    seed("android-phone-older", 4);
+    seed("android-phone-middle", 2);
+    seed("android-tv-other-kind", 90);
+    seed(".tmp-killed", 25);
+    seed(".tmp-running", 1);
+
+    expect(await resolve()).toBe(cached());
+
+    expect(fs.readdirSync(cache()).sort()).toEqual([
+      ".tmp-running",
+      tag,
+      "android-phone-middle",
+      "android-phone-recent",
+      "android-tv-other-kind",
+    ]);
+    // Marked as used, so the next cleanup keeps it.
+    const { mtimeMs } = fs.statSync(path.join(cache(), tag));
+    expect(Date.now() - mtimeMs).toBeLessThan(60 * 1000);
+  },
+);
+
+it("still returns the build when the cleanup fails", async () => {
+  registry("streamyfin");
+  jest.spyOn(fs, "readdirSync").mockImplementationOnce(() => {
+    throw new Error("EACCES");
+  });
+
+  expect(await resolve()).toBe(cached());
+  expect(fs.readFileSync(cached(), "utf8")).toBe(APK);
+  expect(console.info).toHaveBeenCalledWith(
+    "[build cache] cleanup failed: EACCES",
   );
+});
+
+it("leaves alone a copy another run stored during the download", async () => {
+  const fetch = registry("streamyfin");
+  const answer = fetch.getMockImplementation();
+  fetch.mockImplementation(async (input) => {
+    if (String(input).includes("/blobs/")) seed(tag, 0);
+    return answer!(input);
+  });
+  const rename = jest.spyOn(fs, "renameSync");
+
+  expect(await resolve()).toBe(cached());
+  expect(rename).not.toHaveBeenCalled();
+  expect(fs.readdirSync(cache())).toEqual([tag]);
+});
+
+it.each([
+  ["STREAMYFIN_FAKE_CAST_DEVICES", "1"],
+  ["ORG_GRADLE_PROJECT_streamyfinFakeCastDevices", "true"],
+])("builds locally with fake Cast devices (%s)", async (name, value) => {
+  process.env[name] = value;
+  try {
+    expect(
+      await calculateFingerprintHash({
+        platform: "android",
+        projectRoot: home,
+        runOptions: {},
+      }),
+    ).toBeNull();
+    expect(console.info).toHaveBeenCalledWith(
+      "[build cache] building locally: fake Cast devices are on",
+    );
+  } finally {
+    delete process.env[name];
+  }
+});
+
+it("fingerprints without the Sentry token, as CI does", () => {
+  const spawn = jest.spyOn(childProcess, "spawnSync").mockReturnValue({
+    status: 0,
+    stdout: JSON.stringify({ hash: HASH, sources: [{ id: "expoConfig" }] }),
+  } as never);
+
+  expect(fingerprint("android", false)).toBe(HASH);
+  expect(spawn.mock.calls[0][2]?.env?.SENTRY_AUTH_TOKEN).toBe("");
 });
