@@ -1,9 +1,11 @@
+import childProcess from "node:child_process";
 import fs, { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { HashSource } from "@expo/fingerprint";
 import { createFingerprintFromSourcesAsync } from "@expo/fingerprint/build/hash/Hash";
 import { normalizeOptionsAsync } from "@expo/fingerprint/build/Options";
 import { TV_LAUNCH_LOGO_ASSET } from "./constants/TVLaunch";
+import { fingerprint } from "./scripts/build-cache/fingerprint";
 
 const config = require("./fingerprint.config.js");
 
@@ -77,9 +79,33 @@ describe("fingerprint.config.js", () => {
     },
   );
 
-  it("hashes the cached debug build workflow and its steps", () => {
-    expect(hashed.has(".github/workflows/build-cache.yml")).toBe(true);
-    expect(hashed.has(".github/actions/build-cache")).toBe(true);
+  // Build Apps must not compile the app again, on a Mac too, for a change to
+  // how the cached debug builds are made.
+  it("hashes the build cache workflow for the cached debug builds only", () => {
+    const cacheSources = () => {
+      let paths: string[] = [];
+      jest.isolateModules(() => {
+        paths = require("./fingerprint.config.js")
+          .extraSources.map((source: { filePath?: string }) => source.filePath)
+          .filter((file?: string) => file?.includes("build-cache"));
+      });
+      return paths;
+    };
+    expect(cacheSources()).toEqual([]);
+
+    const spawn = jest.spyOn(childProcess, "spawnSync").mockReturnValue({
+      status: 0,
+      stdout: JSON.stringify({ hash: "", sources: [{ id: "expoConfig" }] }),
+    } as never);
+    fingerprint("android", false);
+    const env = spawn.mock.calls[0][2]?.env as NodeJS.ProcessEnv;
+    spawn.mockRestore();
+    const environment = jest.replaceProperty(process, "env", env);
+    expect(cacheSources()).toEqual([
+      ".github/workflows/build-cache.yml",
+      ".github/actions/build-cache",
+    ]);
+    environment.restore();
   });
 
   it("hashes the logo the Android TV launch screen plugin copies in", () => {

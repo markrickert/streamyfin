@@ -22,6 +22,8 @@ export function fingerprint(
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     EXPO_TV: tv ? "1" : "0",
+    // Adds the workflow that compiles these builds, see fingerprint.config.js.
+    BUILD_CACHE_FINGERPRINT: "1",
     // CI has no Sentry token, and app.config.ts changes with one. Empty rather
     // than unset, so a .env file cannot bring it back.
     SENTRY_AUTH_TOKEN: "",

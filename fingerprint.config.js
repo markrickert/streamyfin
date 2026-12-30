@@ -22,7 +22,8 @@
 // - The build workflow, which sets native build options the project does not:
 //   the Xcode and Java versions. A repack re-uploads the
 //   binary it started from, so without this a changed option would never
-//   reach the artifacts.
+//   reach the artifacts. The cached debug builds have a workflow of their own,
+//   hashed for them only: a change to it must not rebuild the app in Build Apps.
 const { existsSync, readFileSync, statSync } = require("node:fs");
 const { createRequire } = require("node:module");
 const { validRange } = createRequire(require.resolve("@expo/fingerprint"))(
@@ -59,16 +60,21 @@ const configFiles = () => {
 module.exports = {
   sourceSkips: ["ExpoConfigExtraSection"],
   extraSources: [
-    {
-      type: "file",
-      filePath: ".github/workflows/build-cache.yml",
-      reasons: ["How the cached debug builds are compiled"],
-    },
-    {
-      type: "dir",
-      filePath: ".github/actions/build-cache",
-      reasons: ["The steps that compile a cached debug build"],
-    },
+    // Set by scripts/build-cache/fingerprint.ts.
+    ...(process.env.BUILD_CACHE_FINGERPRINT === "1"
+      ? [
+          {
+            type: "file",
+            filePath: ".github/workflows/build-cache.yml",
+            reasons: ["How the cached debug builds are compiled"],
+          },
+          {
+            type: "dir",
+            filePath: ".github/actions/build-cache",
+            reasons: ["The steps that compile a cached debug build"],
+          },
+        ]
+      : []),
     {
       type: "dir",
       filePath: "targets",
