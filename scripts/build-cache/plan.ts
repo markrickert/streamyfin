@@ -1,6 +1,7 @@
 /**
  * Prints the debug builds CI still has to publish, as a job matrix: one job for
- * each platform, with the tag of each build it misses.
+ * each platform, with the tag of each build it misses. Fails when the package is
+ * private: every run would compile builds nobody can download.
  */
 import { appendFileSync } from "node:fs";
 import { buildTag, fingerprint, type Platform } from "./fingerprint";

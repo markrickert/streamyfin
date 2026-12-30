@@ -20,7 +20,10 @@ export interface Build {
   token: string;
 }
 
-/** The build an owner published under `tag`, or null when there is none. */
+/**
+ * The build an owner published under `tag`, or null when there is none. Throws
+ * for a private package, which would otherwise look like a missing build.
+ */
 export async function findBuild(
   owner: string,
   tag: string,
@@ -31,8 +34,12 @@ export async function findBuild(
     `${REGISTRY}/token?scope=repository:${repo}:pull&service=ghcr.io`,
     { signal },
   );
-  // A package that does not exist, or is private, gets no anonymous token.
-  if ([401, 403, 404].includes(auth.status)) return null;
+  // ghcr.io answers 401 for a private package, 403 for one that does not exist.
+  if (auth.status === 401)
+    throw new Error(
+      `ghcr.io/${repo} needs a sign-in to download. Make the package public in its settings.`,
+    );
+  if ([403, 404].includes(auth.status)) return null;
   if (!auth.ok) throw new Error(`ghcr.io answered ${auth.status}`);
   const { token } = (await auth.json()) as { token: string };
   const response = await fetch(`${REGISTRY}/v2/${repo}/manifests/${tag}`, {

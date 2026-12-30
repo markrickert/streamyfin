@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { fingerprint } from "./fingerprint";
 import { calculateFingerprintHash, resolveBuildCache } from "./provider";
+import { findBuild } from "./registry";
 
 const APK = "apk bytes";
 const HASH = "a".repeat(40);
@@ -96,6 +97,22 @@ it("builds locally when nobody published the fingerprint", async () => {
   registry("someone-else");
 
   expect(await resolve()).toBeNull();
+});
+
+// What ghcr.io answers without a sign-in: 401 for a private package, 403 for one
+// that does not exist.
+it("tells a private package from one that does not exist", async () => {
+  const answer = (status: number) =>
+    jest
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => new Response(null, { status }));
+
+  answer(403);
+  expect(await findBuild("streamyfin", tag)).toBeNull();
+  answer(401);
+  await expect(findBuild("streamyfin", tag)).rejects.toThrow(
+    "ghcr.io/streamyfin/streamyfin-build-cache needs a sign-in",
+  );
 });
 
 it("keeps nothing from a download that does not match its digest", async () => {

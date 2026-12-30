@@ -9,9 +9,7 @@ async function main() {
   const [tag] = process.argv.slice(2);
   if (!owner || !tag) throw new Error("an owner and a tag are needed");
   if (!(await findBuild(owner, tag)))
-    throw new Error(
-      `${tag} needs a sign-in to download. Make the package public in its settings.`,
-    );
+    throw new Error(`${tag} was published but cannot be found`);
   console.log(`${tag} downloads without signing in`);
 }
 
