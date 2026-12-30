@@ -12,6 +12,9 @@ the native app. A CI build is used only when its fingerprint matches yours. If
 you change native code or a native dependency, your fingerprint changes and Expo
 compiles the app on your machine until CI publishes a matching build.
 
+CI builds the APK for `arm64-v8a`, `armeabi-v7a` and `x86_64`. On a 32-bit x86
+emulator, pass `--no-build-cache`.
+
 The command looks in three places, in this order:
 
 1. `~/.streamyfin/build-cache`, where earlier downloads are kept.
