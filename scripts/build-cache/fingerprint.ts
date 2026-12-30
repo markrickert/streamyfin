@@ -19,14 +19,22 @@ export function fingerprint(
     platform === "android"
       ? ["--ignore-path", "scripts/ios/**/*", "--ignore-path", "targets/**/*"]
       : [];
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    EXPO_TV: tv ? "1" : "0",
+    // CI has no Sentry token, and app.config.ts changes with one. Empty rather
+    // than unset, so a .env file cannot bring it back.
+    SENTRY_AUTH_TOKEN: "",
+  };
+  // expo run lists here the keys it read from .env files. The fingerprint would
+  // drop them, the empty token included, and read the files again.
+  delete env.__EXPO_ENV_LOADED;
   const result = spawnSync(
     "node",
     [cli, "fingerprint:generate", "--platform", platform, ...ignore],
     {
       cwd: projectRoot,
-      // CI has no Sentry token, and app.config.ts changes with one. Empty rather
-      // than unset, so a .env file cannot bring it back.
-      env: { ...process.env, EXPO_TV: tv ? "1" : "0", SENTRY_AUTH_TOKEN: "" },
+      env,
       encoding: "utf8",
       maxBuffer: 64 * 1024 * 1024,
     },

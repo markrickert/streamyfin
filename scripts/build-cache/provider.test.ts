@@ -174,13 +174,21 @@ it.each<[string, Record<string, string>, object, string]>([
 });
 
 it("fingerprints without the Sentry token, as CI does", () => {
+  // Set by expo run once it has read .env.local. The fingerprint would drop the
+  // keys it lists, then read the token from the file again.
+  jest.replaceProperty(process, "env", {
+    ...process.env,
+    __EXPO_ENV_LOADED: '["SENTRY_AUTH_TOKEN"]',
+  });
   const spawn = jest.spyOn(childProcess, "spawnSync").mockReturnValue({
     status: 0,
     stdout: JSON.stringify({ hash: HASH, sources: [{ id: "expoConfig" }] }),
   } as never);
 
   expect(fingerprint("android", false)).toBe(HASH);
-  expect(spawn.mock.calls[0][2]?.env?.SENTRY_AUTH_TOKEN).toBe("");
+  const env = spawn.mock.calls[0][2]?.env;
+  expect(env?.SENTRY_AUTH_TOKEN).toBe("");
+  expect(env).not.toHaveProperty("__EXPO_ENV_LOADED");
 });
 
 it("still returns the build when the staging folder cannot be removed", async () => {
