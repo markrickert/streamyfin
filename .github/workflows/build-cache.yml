@@ -3,49 +3,43 @@ name: 🗃️ Debug build cache
 # Publishes the debug builds that `bun run ios` and `bun run android` download
 # instead of compiling. See docs/native-build-cache.md.
 
+# One run at a time, so two never compile the same build.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Not on pull requests: each new iOS fingerprint takes a Mac for both builds, and
+# a branch without native changes already matches develop's. Start it by hand on
+# a branch that has some and is worth sharing.
 on:
   workflow_dispatch:
-  pull_request:
-    branches: [develop, master]
   push:
-    branches: [develop, master]
+    branches: [develop]
 
 jobs:
   plan:
-    # A fork pull request gets a read-only token, so it has nothing to publish.
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-26.04
     permissions:
       contents: read
     outputs:
-      builds: ${{ steps.plan.outputs.builds || '[]' }}
+      builds: ${{ steps.plan.outputs.builds }}
     steps:
       - name: 📥 Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           show-progress: false
           persist-credentials: false
 
-      # A pull request branch older than the cache has nothing to publish.
       - name: 🍞 Setup Bun
-        if: hashFiles('scripts/build-cache/plan.ts') != ''
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           # renovate: datasource=npm depName=bun
           bun-version: "1.5.0"
 
       - name: 📦 Install dependencies
-        if: hashFiles('scripts/build-cache/plan.ts') != ''
         run: bun install --frozen-lockfile
 
       - name: 🔎 Find the missing builds
         id: plan
-        if: hashFiles('scripts/build-cache/plan.ts') != ''
         run: bun scripts/build-cache/plan.ts
 
   build:
@@ -66,16 +60,8 @@ jobs:
       - name: 📥 Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           show-progress: false
           persist-credentials: false
-
-      # A branch behind develop lacks an action added since.
-      - name: 🧩 Take the shared actions from the workflow's commit
-        if: github.event_name == 'pull_request'
-        run: |
-          git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
-          git restore --source=FETCH_HEAD --worktree -- .github/actions
 
       - name: 🍞 Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0

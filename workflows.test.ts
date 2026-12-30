@@ -1446,25 +1446,19 @@ describe("prune-compile-caches.yml", () => {
   });
 });
 
-// A pull request runs this workflow on the files of its own head. A branch older
-// than the build cache has neither its scripts nor anything to publish.
-test("build-cache.yml skips a branch that lacks the cache scripts", () => {
-  const [, jobs] = withoutComments(readWorkflow("build-cache.yml")).split(
-    /^jobs:\n/m,
-  );
-  const [, plan] = jobs.split(/^ {2}(?=[\w-]+:\s*$)/m);
-  const [, ...steps] = plan.split(/^ {6}- /m);
-  const needScripts = steps.filter(
-    (step) => !step.includes("actions/checkout"),
-  );
+// Every new iOS fingerprint takes a Mac for both builds, and pull requests bring
+// about four times as many as develop does.
+test("build-cache.yml publishes from develop, or a branch picked by hand", () => {
+  const [, triggers] =
+    withoutComments(readWorkflow("build-cache.yml")).match(
+      /^on:\n([\s\S]*?)^jobs:/m,
+    ) ?? [];
 
-  expect(needScripts).not.toEqual([]);
-  for (const step of needScripts)
-    expect(step).toContain(
-      "if: hashFiles('scripts/build-cache/plan.ts') != ''",
-    );
-  // Without the step, an empty matrix, which the build job would reject.
-  expect(plan).toContain("builds: ${{ steps.plan.outputs.builds || '[]' }}");
+  expect(triggers?.trim().split(/\n\s*/)).toEqual([
+    "workflow_dispatch:",
+    "push:",
+    "branches: [develop]",
+  ]);
 });
 
 // oras login writes the token to the runner's disk, where the TV build that

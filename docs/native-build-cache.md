@@ -44,8 +44,13 @@ iPad or Apple TV needs a local build.
 
 `.github/workflows/build-cache.yml` publishes them to GitHub's container
 registry, in a package named `streamyfin-build-cache`. It runs on pushes to
-`develop` and `master`, on pull requests to those branches from the same
-repository, and when started by hand. It only builds what is missing.
+`develop` and only builds what is missing. A pull request does not start it: a
+branch without native changes uses the builds of `develop`.
+
+To publish the builds of a branch that changes native code, start the workflow
+by hand on that branch, from the Actions tab or with
+`gh workflow run build-cache.yml --ref <branch>`. The branch must contain the
+workflow.
 
 ## Disk space
 
