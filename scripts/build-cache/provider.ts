@@ -34,9 +34,15 @@ const reason = (error: unknown) =>
 
 /** Why this run cannot use a CI build, or null when it can. */
 function skipReason({ platform, runOptions }: CalculateFingerprintHashProps) {
-  const options = runOptions as { configuration?: string; variant?: string };
+  const options = runOptions as {
+    buildCache?: boolean;
+    configuration?: string;
+    variant?: string;
+  };
   const mode = options.configuration ?? options.variant ?? "debug";
-  if (process.env.STREAMYFIN_BUILD_CACHE === "0") return "turned off";
+  // `buildCache` is false when expo run gets --no-build-cache.
+  if (process.env.BUILD_CACHE === "0" || options.buildCache === false)
+    return "turned off";
   // A release build embeds its JS bundle; a debug one loads it from Metro.
   if (!/debug$/i.test(mode)) return "only debug builds are cached";
   // The fingerprint sees neither switch (iOS, Android), which change native code.

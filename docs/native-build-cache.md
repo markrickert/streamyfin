@@ -28,12 +28,14 @@ lines starting with `[build cache]` in your terminal say what happened.
   silicon only.
 - When fake Cast devices are on, with `STREAMYFIN_FAKE_CAST_DEVICES=1` or
   `ORG_GRADLE_PROJECT_streamyfinFakeCastDevices=true`.
-- When `STREAMYFIN_BUILD_CACHE=0` is set.
+- When you pass `--no-build-cache` or set `BUILD_CACHE=0`.
 
-Set `STREAMYFIN_BUILD_CACHE=0` if you edit files by hand in the generated `ios`
-or `android` folders, or in `node_modules`. The fingerprint does not see those
-edits, so a downloaded build would not include them. Changes saved in `patches/`
-are seen.
+Pass `--no-build-cache` if you edit files by hand in the generated `ios` or
+`android` folders, or in `node_modules`. The fingerprint does not see those
+edits, so a downloaded build would not include them. Changes saved in
+`patches/` are seen. On iOS the flag also makes Xcode build from clean. On
+Android it turns off Gradle's build cache, but Gradle still reuses what it
+already built in the project.
 
 The cache covers the iOS and tvOS simulators and Android. A physical iPhone,
 iPad or Apple TV needs a local build.

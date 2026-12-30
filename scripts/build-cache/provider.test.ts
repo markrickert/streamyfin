@@ -173,3 +173,24 @@ it("fingerprints without the Sentry token, as CI does", () => {
   expect(fingerprint("android", false)).toBe(HASH);
   expect(spawn.mock.calls[0][2]?.env?.SENTRY_AUTH_TOKEN).toBe("");
 });
+
+it.each([
+  ["--no-build-cache", { buildCache: false }, undefined],
+  ["BUILD_CACHE=0", {}, "0"],
+])("builds locally with %s", async (_, runOptions, env) => {
+  if (env) process.env.BUILD_CACHE = env;
+  try {
+    expect(
+      await calculateFingerprintHash({
+        platform: "android",
+        projectRoot: home,
+        runOptions,
+      }),
+    ).toBeNull();
+    expect(console.info).toHaveBeenCalledWith(
+      "[build cache] building locally: turned off",
+    );
+  } finally {
+    delete process.env.BUILD_CACHE;
+  }
+});
