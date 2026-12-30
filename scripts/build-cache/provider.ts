@@ -48,7 +48,10 @@ function skipReason({ platform, runOptions }: CalculateFingerprintHashProps) {
   // The fingerprint sees neither switch (iOS, Android), which change native code.
   if (
     process.env.STREAMYFIN_FAKE_CAST_DEVICES === "1" ||
-    process.env.ORG_GRADLE_PROJECT_streamyfinFakeCastDevices === "true"
+    // The values Groovy's toBoolean() takes in the module's build.gradle.
+    /^\s*(true|y|1)\s*$/i.test(
+      process.env.ORG_GRADLE_PROJECT_streamyfinFakeCastDevices ?? "",
+    )
   )
     return "fake Cast devices are on";
   if (platform === "ios" && machine() !== "arm64")
@@ -80,6 +83,20 @@ function discard(staging: string) {
     rmSync(staging, { recursive: true, force: true });
   } catch (error) {
     log(`cleanup failed: ${reason(error)}`);
+  }
+}
+
+/**
+ * Moves a finished download into place. Another run may have stored the build
+ * meanwhile and be installing it, so only a folder without one is replaced.
+ */
+function publish(staging: string, entry: string, binary: string) {
+  try {
+    renameSync(staging, entry);
+  } catch {
+    if (existsSync(binary)) return;
+    rmSync(entry, { recursive: true, force: true });
+    renameSync(staging, entry);
   }
 }
 
@@ -163,11 +180,7 @@ export async function resolveBuildCache({
       } else {
         await downloadBuild(build, join(staging, name));
       }
-      // Another run may have stored it meanwhile and be installing it.
-      if (!existsSync(binary)) {
-        rmSync(entry, { recursive: true, force: true });
-        renameSync(staging, entry);
-      }
+      publish(staging, entry, binary);
       cleanUp(cache, tag);
       log(`using ${binary}`);
       return binary;

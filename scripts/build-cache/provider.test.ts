@@ -129,20 +129,6 @@ it("still returns the build when the cleanup fails", async () => {
   );
 });
 
-it("leaves alone a copy another run stored during the download", async () => {
-  const fetch = registry("streamyfin");
-  const answer = fetch.getMockImplementation();
-  fetch.mockImplementation(async (input) => {
-    if (String(input).includes("/blobs/")) seed(tag, 0);
-    return answer!(input);
-  });
-  const rename = jest.spyOn(fs, "renameSync");
-
-  expect(await resolve()).toBe(cached());
-  expect(rename).not.toHaveBeenCalled();
-  expect(fs.readdirSync(cache())).toEqual([tag]);
-});
-
 it.each([
   ["STREAMYFIN_FAKE_CAST_DEVICES", "1"],
   ["ORG_GRADLE_PROJECT_streamyfinFakeCastDevices", "true"],
@@ -210,4 +196,42 @@ it("still returns the build when the staging folder cannot be removed", async ()
   });
 
   expect(await resolve()).toBe(cached());
+});
+
+it.each(["1", "y", " TRUE "])(
+  "reads %p as fake Cast devices, as Gradle does",
+  async (value) => {
+    process.env.ORG_GRADLE_PROJECT_streamyfinFakeCastDevices = value;
+    try {
+      expect(
+        await calculateFingerprintHash({
+          platform: "android",
+          projectRoot: home,
+          runOptions: {},
+        }),
+      ).toBeNull();
+      expect(console.info).toHaveBeenCalledWith(
+        "[build cache] building locally: fake Cast devices are on",
+      );
+    } finally {
+      delete process.env.ORG_GRADLE_PROJECT_streamyfinFakeCastDevices;
+    }
+  },
+);
+
+it("keeps a build another run stores just before this one does", async () => {
+  registry("streamyfin");
+  const rename = fs.renameSync;
+  jest.spyOn(fs, "renameSync").mockImplementationOnce((from, to) => {
+    seed(tag, 0);
+    rename(from, to);
+  });
+  const remove = jest.spyOn(fs, "rmSync");
+
+  expect(await resolve()).toBe(cached());
+  expect(remove).not.toHaveBeenCalledWith(
+    path.join(cache(), tag),
+    expect.anything(),
+  );
+  expect(fs.readdirSync(cache())).toEqual([tag]);
 });
