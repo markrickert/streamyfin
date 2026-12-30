@@ -1445,3 +1445,24 @@ describe("prune-compile-caches.yml", () => {
     ).toEqual([]);
   });
 });
+
+// A pull request runs this workflow on the files of its own head. A branch older
+// than the build cache has neither its scripts nor anything to publish.
+test("build-cache.yml skips a branch that lacks the cache scripts", () => {
+  const [, jobs] = withoutComments(readWorkflow("build-cache.yml")).split(
+    /^jobs:\n/m,
+  );
+  const [, plan] = jobs.split(/^ {2}(?=[\w-]+:\s*$)/m);
+  const [, ...steps] = plan.split(/^ {6}- /m);
+  const needScripts = steps.filter(
+    (step) => !step.includes("actions/checkout"),
+  );
+
+  expect(needScripts).not.toEqual([]);
+  for (const step of needScripts)
+    expect(step).toContain(
+      "if: hashFiles('scripts/build-cache/plan.ts') != ''",
+    );
+  // Without the step, an empty matrix, which the build job would reject.
+  expect(plan).toContain("builds: ${{ steps.plan.outputs.builds || '[]' }}");
+});
