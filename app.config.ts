@@ -124,5 +124,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     };
   }
 
-  return config as ExpoConfig;
+  return {
+    ...config,
+    buildCacheProvider: { plugin: "./scripts/build-cache/provider.ts" },
+  } as ExpoConfig;
 };

@@ -1445,3 +1445,31 @@ describe("prune-compile-caches.yml", () => {
     ).toEqual([]);
   });
 });
+
+// Every new iOS fingerprint takes a Mac for both builds, and pull requests bring
+// about four times as many as develop does.
+test("build-cache.yml publishes from develop, or a branch picked by hand", () => {
+  const [, triggers] =
+    withoutComments(readWorkflow("build-cache.yml")).match(
+      /^on:\n([\s\S]*?)^jobs:/m,
+    ) ?? [];
+
+  expect(triggers?.trim().split(/\n\s*/)).toEqual([
+    "workflow_dispatch:",
+    "push:",
+    "branches: [develop]",
+  ]);
+});
+
+// oras login writes the token to the runner's disk, where the TV build that
+// follows in the same job could read it and publish with it.
+test("the build cache action never stores its registry token", () => {
+  const action = withoutComments(
+    readFileSync(join(root, ".github/actions/build-cache/action.yml"), "utf8"),
+  );
+
+  expect(action).not.toContain("oras login");
+  expect(runOf(action, "📤 Publish")).toMatch(
+    /echo "\$TOKEN" \| oras push [\s\S]* --password-stdin/,
+  );
+});

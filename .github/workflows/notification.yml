@@ -13,6 +13,7 @@ on:
     workflows:
       - "🏗️ Build Apps"
       - "🧪 Native tests"
+      - "🗃️ Debug build cache"
       - "🎯 E2E tier 1 (Android)"
       - '🚀 Release (EAS build \+ submit)'
       - "🛡️ CodeQL Analysis"
@@ -51,7 +52,7 @@ jobs:
       checks: read # job annotations prove an acquisition failure
     env:
       # The workflows retry-runner-acquisition.yml follows.
-      RETRIED_WORKFLOW: ${{ contains(fromJSON('["🏗️ Build Apps", "🧪 Native tests"]'), github.event.workflow_run.name) }}
+      RETRIED_WORKFLOW: ${{ contains(fromJSON('["🏗️ Build Apps", "🧪 Native tests", "🗃️ Debug build cache"]'), github.event.workflow_run.name) }}
     steps:
       # retry-runner-acquisition.yml re-runs an attempt of these that only lost
       # its runner. That attempt is not a failure worth a ping: the retry reports
