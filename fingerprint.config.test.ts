@@ -15,7 +15,8 @@ const hashed = new Set<string>(
 
 async function fingerprintWithFile(name: string, contents: string) {
   const originalRead = fs.readFileSync;
-  const filePath = path.join(__dirname, name);
+  // Spelled as the config spells it: path.join differs from it on Windows.
+  const filePath = `${__dirname}/${name}`;
   const read = jest
     .spyOn(fs, "readFileSync")
     .mockImplementation((file, options) =>
