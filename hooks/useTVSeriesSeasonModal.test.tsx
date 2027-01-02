@@ -13,6 +13,7 @@ import { Pressable, Text } from "react-native";
 import TVSeriesSeasonModalPage from "@/app/(auth)/tv-series-season-modal";
 import { TVSheetTiming } from "@/constants/TVSheet";
 import { useTVSeriesSeasonModal } from "@/hooks/useTVSeriesSeasonModal";
+import { scaleSize } from "@/utils/scaleSize";
 import { store } from "@/utils/store";
 
 /** What reached the router and the caller, in order. */
@@ -28,15 +29,26 @@ jest.mock("@/hooks/useAppRouter", () => ({
   default: () => mockRouter,
 }));
 // The real scale reads the settings atom, which loads the whole settings UI.
+const mockTextGrowth = 1.4;
 jest.mock("@/constants/TVTypography", () => ({
   useScaledTVTypography: () => ({ callout: 20, heading: 28 }),
+  useScaleWithText: () => (size: number) =>
+    jest.requireActual("@/utils/scaleSize").scaleSize(size) * mockTextGrowth,
 }));
 /** How many times one press fires onPress, to stand for a remote that fires twice. */
 let mockSelectFires = 1;
 // The real cards pull the TV focus animation and, through it, the whole
 // provider tree. The sheet only needs something to press.
-const MockCard = (props: { label: string; onPress: () => void }) => (
+interface MockCardProps {
+  label: string;
+  onPress: () => void;
+  width?: number;
+  height?: number;
+}
+const MockCard = (props: MockCardProps) => (
   <Pressable
+    accessibilityRole='button'
+    style={{ width: props.width, height: props.height }}
     onPress={() => {
       for (let fire = 0; fire < mockSelectFires; fire++) props.onPress();
     }}
@@ -45,10 +57,8 @@ const MockCard = (props: { label: string; onPress: () => void }) => (
   </Pressable>
 );
 jest.mock("@/components/tv", () => ({
-  TVOptionCard: (props: { label: string; onPress: () => void }) =>
-    MockCard(props),
-  TVCancelButton: (props: { label: string; onPress: () => void }) =>
-    MockCard(props),
+  TVOptionCard: (props: MockCardProps) => MockCard(props),
+  TVCancelButton: (props: MockCardProps) => MockCard(props),
 }));
 
 const openSheet = async () => {
@@ -91,6 +101,17 @@ describe("TV season sheet", () => {
 
     await fireEvent.press(screen.getByText("Season 2"));
     expect(mockCalls).toEqual(["select 1", "back"]);
+  });
+
+  // In a fixed card, a longer name such as "Specials" broke mid-word at the
+  // larger display sizes.
+  test("grows the cards with their text", async () => {
+    await openSheet();
+
+    expect(screen.getByRole("button", { name: "Season 2" })).toHaveStyle({
+      width: scaleSize(180) * mockTextGrowth,
+      height: scaleSize(85) * mockTextGrowth,
+    });
   });
 
   // One remote select on Android TV can fire onPress twice in the same JS

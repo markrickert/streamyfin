@@ -47,7 +47,8 @@ jest.mock("@/hooks/useTVBackPress", () => ({
 let mockTextGrowth = 1;
 jest.mock("@/constants/TVTypography", () => ({
   useScaledTVTypography: () => ({ callout: 20 }),
-  useTVTextGrowth: () => mockTextGrowth,
+  useScaleWithText: () => (size: number) =>
+    jest.requireActual("@/utils/scaleSize").scaleSize(size) * mockTextGrowth,
 }));
 /** How many times one press fires onPress, to stand for a remote that fires twice. */
 let mockSelectFires = 1;
@@ -207,10 +208,19 @@ describe("TV option sheet, when the router drops the push", () => {
 // not give it to a card outside the window: the app language list opened on
 // "Magyar" had no focus at all, and no press moved it.
 describe("TV option sheet, where the list opens", () => {
-  beforeEach(() => jest.useFakeTimers());
-  afterEach(() => jest.useRealTimers());
+  // Every display size draws the cards larger than 160, so the offset has to
+  // count with the width they really have.
+  const cardWidth = scaleSize(160) * 1.3;
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockTextGrowth = 1.3;
+  });
+  afterEach(() => {
+    mockTextGrowth = 1;
+    jest.useRealTimers();
+  });
 
-  /** The pick's left and right edges in the window, on a list of 160 wide cards. */
+  /** The pick's left and right edges in the window. */
   const openOn = async (pick: number, count: number) => {
     const { result } = await renderHook(() => useTVOptionModal());
     await act(async () => {
@@ -236,8 +246,8 @@ describe("TV option sheet, where the list opens", () => {
       (node) => node.type === "RCTScrollView",
     );
     const offset = list.props.contentOffset?.x ?? 0;
-    const left = scaleSize(48) + pick * scaleSize(160 + 12) - offset;
-    return { offset, left, right: left + scaleSize(160) };
+    const left = scaleSize(48) + pick * (cardWidth + scaleSize(12)) - offset;
+    return { offset, left, right: left + cardWidth };
   };
   const { width } = Dimensions.get("window");
 

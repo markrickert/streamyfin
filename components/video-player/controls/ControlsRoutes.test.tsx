@@ -50,7 +50,7 @@ jest.mock("@/providers/JellyfinProvider", () =>
 );
 jest.mock("@/constants/TVTypography", () => ({
   useScaledTVTypography: () => ({ heading: 30, body: 20, callout: 18 }),
-  useTVTextGrowth: () => 1,
+  useScaleWithText: () => (size: number) => size,
 }));
 jest.mock("@/providers/InactivityProvider", () => ({
   useInactivity: () => ({

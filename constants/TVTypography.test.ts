@@ -2,7 +2,8 @@ import { renderHook } from "@testing-library/react-native";
 import { createStore, Provider } from "jotai";
 import { createElement, type PropsWithChildren } from "react";
 import { settingsAtom, TVTypographyScale } from "@/utils/atoms/settings";
-import { useTVTextGrowth } from "./TVTypography";
+import { scaleSize } from "@/utils/scaleSize";
+import { useScaleWithText } from "./TVTypography";
 
 jest.mock(
   "@/providers/JellyfinProvider",
@@ -13,19 +14,19 @@ jest.mock(
 const growthAt = async (tvTypographyScale: TVTypographyScale) => {
   const store = createStore();
   store.set(settingsAtom, { tvTypographyScale });
-  const { result } = await renderHook(() => useTVTextGrowth(), {
+  const { result } = await renderHook(() => useScaleWithText(), {
     wrapper: ({ children }: PropsWithChildren) =>
       createElement(Provider, { store }, children),
   });
-  return result.current;
+  return result.current(100) / scaleSize(100);
 };
 
-// A box drawn for the default text keeps its size until the text outgrows it.
+// Boxes are drawn for 18 point text, and every size is larger than that.
 test.each([
-  [TVTypographyScale.Small, 1],
-  [TVTypographyScale.Default, 1],
-  [TVTypographyScale.Large, 1.2],
-  [TVTypographyScale.ExtraLarge, 1.4],
+  [TVTypographyScale.Small, 1.15],
+  [TVTypographyScale.Default, 23 / 18],
+  [TVTypographyScale.Large, (23 * 1.15) / 18],
+  [TVTypographyScale.ExtraLarge, (23 * 1.3) / 18],
 ])("at %s, boxes grow by %d", async (scale, growth) => {
   expect(await growthAt(scale)).toBeCloseTo(growth);
 });

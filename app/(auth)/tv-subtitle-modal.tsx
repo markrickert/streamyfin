@@ -24,7 +24,10 @@ import { Text } from "@/components/common/Text";
 import { TVTabButton, useTVFocusAnimation } from "@/components/tv";
 import type { Track } from "@/components/video-player/controls/types";
 import { TVSheetTiming } from "@/constants/TVSheet";
-import { useScaledTVTypography } from "@/constants/TVTypography";
+import {
+  useScaledTVTypography,
+  useScaleWithText,
+} from "@/constants/TVTypography";
 import useRouter from "@/hooks/useAppRouter";
 import {
   type SubtitleSearchResult,
@@ -56,6 +59,8 @@ const TVTrackCard = React.forwardRef<
 >(({ label, sublabel, selected, hasTVPreferredFocus, onPress }, ref) => {
   const { focused, handleFocus, handleBlur, animatedStyle } =
     useTVFocusAnimation({ scaleAmount: 1.05 });
+  const typography = useScaledTVTypography();
+  const scaleWithText = useScaleWithText();
 
   return (
     <Pressable
@@ -68,6 +73,10 @@ const TVTrackCard = React.forwardRef<
       <Animated.View
         style={[
           styles.trackCard,
+          {
+            width: scaleWithText(200),
+            height: scaleWithText(80),
+          },
           animatedStyle,
           {
             backgroundColor: focused
@@ -81,7 +90,7 @@ const TVTrackCard = React.forwardRef<
         <Text
           style={[
             styles.trackCardText,
-            { color: focused ? "#000" : "#fff", fontSize: scaleSize(16) },
+            { color: focused ? "#000" : "#fff", fontSize: typography.callout },
             (focused || selected) && { fontWeight: "600" },
           ]}
           numberOfLines={3}
@@ -94,7 +103,7 @@ const TVTrackCard = React.forwardRef<
               styles.trackCardSublabel,
               {
                 color: focused ? "rgba(0,0,0,0.6)" : "rgba(255,255,255,0.5)",
-                fontSize: scaleSize(12),
+                fontSize: typography.callout,
               },
             ]}
             numberOfLines={1}
@@ -106,7 +115,7 @@ const TVTrackCard = React.forwardRef<
           <View style={styles.checkmark}>
             <Ionicons
               name='checkmark'
-              size={scaleSize(16)}
+              size={typography.callout * 0.8}
               color='rgba(255,255,255,0.8)'
             />
           </View>
@@ -129,6 +138,8 @@ const LanguageCard = React.forwardRef<
 >(({ code, name, selected, hasTVPreferredFocus, onPress }, ref) => {
   const { focused, handleFocus, handleBlur, animatedStyle } =
     useTVFocusAnimation({ scaleAmount: 1.05 });
+  const typography = useScaledTVTypography();
+  const scaleWithText = useScaleWithText();
 
   return (
     <Pressable
@@ -141,6 +152,10 @@ const LanguageCard = React.forwardRef<
       <Animated.View
         style={[
           styles.languageCard,
+          {
+            width: scaleWithText(140),
+            height: scaleWithText(60),
+          },
           animatedStyle,
           {
             backgroundColor: focused
@@ -154,7 +169,7 @@ const LanguageCard = React.forwardRef<
         <Text
           style={[
             styles.languageCardText,
-            { color: focused ? "#000" : "#fff", fontSize: scaleSize(15) },
+            { color: focused ? "#000" : "#fff", fontSize: typography.callout },
             (focused || selected) && { fontWeight: "600" },
           ]}
           numberOfLines={1}
@@ -166,7 +181,7 @@ const LanguageCard = React.forwardRef<
             styles.languageCardCode,
             {
               color: focused ? "rgba(0,0,0,0.6)" : "rgba(255,255,255,0.5)",
-              fontSize: scaleSize(11),
+              fontSize: typography.callout,
             },
           ]}
         >
@@ -176,7 +191,7 @@ const LanguageCard = React.forwardRef<
           <View style={styles.checkmark}>
             <Ionicons
               name='checkmark'
-              size={scaleSize(16)}
+              size={typography.callout * 0.8}
               color='rgba(255,255,255,0.8)'
             />
           </View>
@@ -200,6 +215,8 @@ const SubtitleResultCard = React.forwardRef<
 >(({ result, hasTVPreferredFocus, isDownloading, dimmed, onPress }, ref) => {
   const { focused, handleFocus, handleBlur, animatedStyle } =
     useTVFocusAnimation({ scaleAmount: 1.03 });
+  const typography = useScaledTVTypography();
+  const scaleWithText = useScaleWithText();
   const { t } = useTranslation();
 
   return (
@@ -215,6 +232,10 @@ const SubtitleResultCard = React.forwardRef<
         testID={`subtitle-result-${result.id}`}
         style={[
           styles.resultCard,
+          {
+            width: scaleWithText(260),
+            height: scaleWithText(160),
+          },
           animatedStyle,
           {
             backgroundColor: focused ? "#fff" : "rgba(255,255,255,0.08)",
@@ -241,7 +262,7 @@ const SubtitleResultCard = React.forwardRef<
               styles.providerText,
               {
                 color: focused ? "rgba(0,0,0,0.7)" : "rgba(255,255,255,0.7)",
-                fontSize: scaleSize(11),
+                fontSize: typography.callout,
               },
             ]}
           >
@@ -253,7 +274,11 @@ const SubtitleResultCard = React.forwardRef<
         <Text
           style={[
             styles.resultName,
-            { color: focused ? "#000" : "#fff", fontSize: scaleSize(14) },
+            {
+              color: focused ? "#000" : "#fff",
+              fontSize: typography.callout,
+              lineHeight: typography.callout * 1.2,
+            },
           ]}
           numberOfLines={2}
         >
@@ -268,7 +293,7 @@ const SubtitleResultCard = React.forwardRef<
               styles.resultMetaText,
               {
                 color: focused ? "rgba(0,0,0,0.6)" : "rgba(255,255,255,0.5)",
-                fontSize: scaleSize(12),
+                fontSize: typography.callout,
               },
             ]}
           >
@@ -281,7 +306,7 @@ const SubtitleResultCard = React.forwardRef<
               <View style={styles.ratingContainer}>
                 <Ionicons
                   name='star'
-                  size={scaleSize(12)}
+                  size={typography.callout * 0.8}
                   color={focused ? "rgba(0,0,0,0.6)" : "rgba(255,255,255,0.5)"}
                 />
                 <Text
@@ -291,7 +316,7 @@ const SubtitleResultCard = React.forwardRef<
                       color: focused
                         ? "rgba(0,0,0,0.6)"
                         : "rgba(255,255,255,0.5)",
-                      fontSize: scaleSize(12),
+                      fontSize: typography.callout,
                     },
                   ]}
                 >
@@ -305,7 +330,7 @@ const SubtitleResultCard = React.forwardRef<
             <View style={styles.downloadCountContainer}>
               <Ionicons
                 name='download-outline'
-                size={scaleSize(12)}
+                size={typography.callout * 0.8}
                 color={focused ? "rgba(0,0,0,0.6)" : "rgba(255,255,255,0.5)"}
               />
               <Text
@@ -315,7 +340,7 @@ const SubtitleResultCard = React.forwardRef<
                     color: focused
                       ? "rgba(0,0,0,0.6)"
                       : "rgba(255,255,255,0.5)",
-                    fontSize: scaleSize(12),
+                    fontSize: typography.callout,
                   },
                 ]}
               >
@@ -338,7 +363,7 @@ const SubtitleResultCard = React.forwardRef<
                 },
               ]}
             >
-              <Text style={[styles.flagText, { fontSize: scaleSize(10) }]}>
+              <Text style={[styles.flagText, { fontSize: typography.callout }]}>
                 {t("player.hash_match")}
               </Text>
             </View>
@@ -356,7 +381,7 @@ const SubtitleResultCard = React.forwardRef<
             >
               <Ionicons
                 name='ear-outline'
-                size={scaleSize(12)}
+                size={typography.callout * 0.8}
                 color={focused ? "#000" : "#fff"}
               />
             </View>
@@ -372,7 +397,7 @@ const SubtitleResultCard = React.forwardRef<
                 },
               ]}
             >
-              <Text style={[styles.flagText, { fontSize: scaleSize(10) }]}>
+              <Text style={[styles.flagText, { fontSize: typography.callout }]}>
                 {t("player.ai_translated")}
               </Text>
             </View>
@@ -450,6 +475,8 @@ const TVStepperControl: React.FC<{
   onChange,
   hasTVPreferredFocus,
 }) => {
+  const typography = useScaledTVTypography();
+  const scaleWithText = useScaleWithText();
   const canDecrease = value > min;
   const canIncrease = value < max;
 
@@ -475,8 +502,10 @@ const TVStepperControl: React.FC<{
         disabled={!canDecrease}
         hasTVPreferredFocus={hasTVPreferredFocus}
       />
-      <View style={styles.sizeValueContainer}>
-        <Text style={styles.sizeValueText}>{formatValue(value)}</Text>
+      <View style={[styles.sizeValueContainer, { width: scaleWithText(80) }]}>
+        <Text style={[styles.sizeValueText, { fontSize: typography.body }]}>
+          {formatValue(value)}
+        </Text>
       </View>
       <TVStepperButton
         icon='add'
@@ -496,6 +525,7 @@ const TVAlignmentCard: React.FC<{
 }> = ({ label, selected, onPress, hasTVPreferredFocus }) => {
   const { focused, handleFocus, handleBlur, animatedStyle } =
     useTVFocusAnimation({ scaleAmount: 1.05 });
+  const typography = useScaledTVTypography();
 
   return (
     <Pressable
@@ -520,7 +550,7 @@ const TVAlignmentCard: React.FC<{
         <Text
           style={[
             styles.alignmentCardText,
-            { color: focused ? "#000" : "#fff", fontSize: scaleSize(15) },
+            { color: focused ? "#000" : "#fff", fontSize: typography.callout },
             (focused || selected) && { fontWeight: "600" },
           ]}
         >
@@ -530,7 +560,7 @@ const TVAlignmentCard: React.FC<{
           <View style={styles.alignmentCheckmark}>
             <Ionicons
               name='checkmark'
-              size={scaleSize(14)}
+              size={typography.callout * 0.8}
               color='rgba(255,255,255,0.8)'
             />
           </View>
@@ -548,6 +578,7 @@ export default function TVSubtitleModal() {
   const modalState = useAtomValue(tvSubtitleModalAtom);
   const { settings, updateSettings } = useSettings();
   const typography = useScaledTVTypography();
+  const scaleWithText = useScaleWithText();
 
   const [activeTab, setActiveTab] = useState<TabType>("tracks");
   const [subtitleDelay, setSubtitleDelay] = useState(
@@ -892,7 +923,10 @@ export default function TVSubtitleModal() {
                 {/* Language Selector */}
                 <View style={styles.section}>
                   <Text
-                    style={[styles.sectionTitle, { fontSize: scaleSize(14) }]}
+                    style={[
+                      styles.sectionTitle,
+                      { fontSize: typography.callout },
+                    ]}
                   >
                     {t("player.language") || "Language"}
                   </Text>
@@ -921,7 +955,10 @@ export default function TVSubtitleModal() {
                 {/* Results Section */}
                 <View style={styles.section}>
                   <Text
-                    style={[styles.sectionTitle, { fontSize: scaleSize(14) }]}
+                    style={[
+                      styles.sectionTitle,
+                      { fontSize: typography.callout },
+                    ]}
                   >
                     {t("player.results") || "Results"}
                     {searchResults && ` (${searchResults.length})`}
@@ -943,12 +980,18 @@ export default function TVSubtitleModal() {
                         color='rgba(255,100,100,0.8)'
                       />
                       <Text
-                        style={[styles.errorText, { fontSize: scaleSize(16) }]}
+                        style={[
+                          styles.errorText,
+                          { fontSize: typography.callout },
+                        ]}
                       >
                         {t("player.search_failed") || "Search failed"}
                       </Text>
                       <Text
-                        style={[styles.errorHint, { fontSize: scaleSize(13) }]}
+                        style={[
+                          styles.errorHint,
+                          { fontSize: typography.callout },
+                        ]}
                       >
                         {subtitleSearchErrorMessage(
                           searchError,
@@ -973,7 +1016,7 @@ export default function TVSubtitleModal() {
                         <Text
                           style={[
                             styles.emptyText,
-                            { fontSize: scaleSize(14) },
+                            { fontSize: typography.callout },
                           ]}
                         >
                           {t("player.no_subtitles_found") ||
@@ -1014,13 +1057,13 @@ export default function TVSubtitleModal() {
                   <View style={styles.apiKeyHint}>
                     <Ionicons
                       name='information-circle-outline'
-                      size={scaleSize(16)}
+                      size={typography.callout * 0.8}
                       color='rgba(255,255,255,0.4)'
                     />
                     <Text
                       style={[
                         styles.apiKeyHintText,
-                        { fontSize: scaleSize(12) },
+                        { fontSize: typography.callout },
                       ]}
                     >
                       {t("player.add_opensubtitles_key_hint") ||
@@ -1036,7 +1079,7 @@ export default function TVSubtitleModal() {
               <View style={styles.section}>
                 <ScrollView
                   showsVerticalScrollIndicator={false}
-                  style={styles.settingsScroll}
+                  style={{ maxHeight: scaleWithText(300) }}
                   contentContainerStyle={styles.settingsScrollContent}
                 >
                   {/* Subtitle Scale */}
@@ -1187,7 +1230,7 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   sheetContainer: {
-    maxHeight: "70%",
+    maxHeight: "80%",
   },
   blurContainer: {
     borderTopLeftRadius: scaleSize(24),
@@ -1231,8 +1274,6 @@ const styles = StyleSheet.create({
     gap: scaleSize(12),
   },
   trackCard: {
-    width: scaleSize(180),
-    height: scaleSize(80),
     borderRadius: scaleSize(14),
     justifyContent: "center",
     alignItems: "center",
@@ -1258,8 +1299,6 @@ const styles = StyleSheet.create({
     gap: scaleSize(10),
   },
   languageCard: {
-    width: scaleSize(120),
-    height: scaleSize(60),
     borderRadius: scaleSize(12),
     justifyContent: "center",
     alignItems: "center",
@@ -1280,8 +1319,6 @@ const styles = StyleSheet.create({
     gap: scaleSize(12),
   },
   resultCard: {
-    width: scaleSize(220),
-    height: scaleSize(130),
     borderRadius: scaleSize(14),
     padding: scaleSize(14),
     borderWidth: 1,
@@ -1302,7 +1339,6 @@ const styles = StyleSheet.create({
   resultName: {
     fontWeight: "500",
     marginBottom: scaleSize(8),
-    lineHeight: scaleSize(18),
   },
   resultMeta: {
     flexDirection: "row",
@@ -1378,9 +1414,6 @@ const styles = StyleSheet.create({
   },
   apiKeyHintText: {},
   // Settings tab styles
-  settingsScroll: {
-    maxHeight: scaleSize(300),
-  },
   settingsScrollContent: {
     paddingHorizontal: scaleSize(48),
     paddingVertical: scaleSize(8),
@@ -1408,13 +1441,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   sizeValueContainer: {
-    width: scaleSize(80),
     alignItems: "center",
   },
   sizeValueText: {
     fontWeight: "600",
     color: "#fff",
-    fontSize: scaleSize(24),
   },
   alignmentRow: {
     flexDirection: "row",

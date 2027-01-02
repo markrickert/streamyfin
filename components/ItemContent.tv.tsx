@@ -51,13 +51,18 @@ import {
 import { useTVCast } from "@/components/tv/useTVCast";
 import type { Track } from "@/components/video-player/controls/types";
 import { Colors } from "@/constants/Colors";
-import { LOGO_HEIGHT } from "@/constants/Images";
 import {
   TV_DETAIL_EPISODE_WIDTH_RATIO,
   TV_DETAIL_HEADER_MIN_HEIGHT_RATIO,
+  TV_DETAIL_LOGO_HEIGHT,
   TV_DETAIL_POSTER_WIDTH_RATIO,
 } from "@/constants/TVDetailLayout";
-import { useScaledTVSizes } from "@/constants/TVSizes";
+import {
+  getTVDetailSidePadding,
+  getTVDetailTop,
+  getTVTitleOffset,
+  useScaledTVSizes,
+} from "@/constants/TVSizes";
 import { useScaledTVTypography } from "@/constants/TVTypography";
 import useRouter from "@/hooks/useAppRouter";
 import { useCompleteItemHandoff } from "@/hooks/useCompleteItemHandoff";
@@ -240,7 +245,7 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
     const logoUrl = useMemo(
       () =>
         getItemImageUrl(api, item, "logo", {
-          height: LOGO_HEIGHT,
+          height: scaleSize(TV_DETAIL_LOGO_HEIGHT),
         }),
       [api, item],
     );
@@ -826,6 +831,8 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
 
     if (!item || !selectedOptions) return null;
 
+    const sidePadding = getTVDetailSidePadding(insets.left);
+
     const playable = isPlayableItem(item);
 
     return (
@@ -842,9 +849,9 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
         <ScrollView
           style={{ flex: 1 }}
           contentContainerStyle={{
-            paddingTop: insets.top + scaleSize(140),
+            paddingTop: getTVDetailTop(insets.top, windowWidth, windowHeight),
             paddingBottom: insets.bottom + scaleSize(60),
-            paddingHorizontal: insets.left + scaleSize(80),
+            paddingHorizontal: sidePadding,
           }}
           showsVerticalScrollIndicator={false}
         >
@@ -856,18 +863,18 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
             }}
           >
             {/* Left side - Content */}
-            <View style={{ flex: 1, justifyContent: "center" }}>
+            <View style={{ flex: 1 }}>
               {/* Logo or Title */}
               {logoUrl ? (
                 <Image
                   source={{ uri: logoUrl }}
                   style={{
-                    height: scaleSize(150),
+                    height: scaleSize(TV_DETAIL_LOGO_HEIGHT),
                     width: "80%",
                     marginBottom: scaleSize(24),
                   }}
                   contentFit='contain'
-                  contentPosition='left'
+                  contentPosition='top left'
                 />
               ) : (
                 <Text
@@ -875,6 +882,7 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
                     fontSize: typography.display,
                     fontWeight: "bold",
                     color: Colors.foreground,
+                    marginTop: getTVTitleOffset(typography),
                     marginBottom: scaleSize(20),
                   }}
                   numberOfLines={2}
@@ -1017,7 +1025,7 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
                   <TVOptionButton
                     label={t("item_card.quality")}
                     value={selectedQualityLabel}
-                    maxWidth={scaleSize(200)}
+                    maxWidth={200}
                     onPress={() =>
                       showOptions({
                         title: t("item_card.quality"),
@@ -1032,7 +1040,7 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
                     <TVOptionButton
                       label={t("item_card.video")}
                       value={selectedMediaSourceLabel}
-                      maxWidth={scaleSize(280)}
+                      maxWidth={280}
                       onPress={() =>
                         showOptions({
                           title: t("item_card.video"),
@@ -1048,7 +1056,7 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
                     <TVOptionButton
                       label={t("item_card.audio")}
                       value={selectedAudioLabel}
-                      maxWidth={scaleSize(280)}
+                      maxWidth={280}
                       onPress={() =>
                         showOptions({
                           title: t("item_card.audio"),
@@ -1065,7 +1073,7 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
                     <TVOptionButton
                       label={t("item_card.subtitles.label")}
                       value={selectedSubtitleLabel}
-                      maxWidth={scaleSize(280)}
+                      maxWidth={280}
                       onPress={() =>
                         showSubtitleModal({
                           item,
@@ -1180,7 +1188,7 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
                   onEpisodePress={handleEpisodePress}
                   onEpisodeLongPress={showItemActions}
                   firstEpisodeRefSetter={setFirstEpisodeRef}
-                  horizontalPadding={insets.left + scaleSize(80)}
+                  horizontalPadding={sidePadding}
                 />
               </View>
             )}
@@ -1200,7 +1208,7 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
                 cast={fullCast}
                 onActorPress={handleActorPress}
                 firstActorRefSetter={setFirstActorCardRef}
-                horizontalPadding={insets.left + scaleSize(80)}
+                horizontalPadding={sidePadding}
               />
             )}
 
@@ -1211,7 +1219,7 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
               <TVCollectionsSection
                 collections={collections}
                 onCollectionPress={handleCollectionPress}
-                horizontalPadding={insets.left + scaleSize(80)}
+                horizontalPadding={sidePadding}
               />
             )}
 
@@ -1233,10 +1241,7 @@ export const ItemContentTV: React.FC<ItemContentTVProps> = React.memo(
             {/* Similar items - last, as on the phone. Only a movie or a
                 series has any, and the row draws nothing otherwise. */}
             {!isOffline && (
-              <TVSimilarItems
-                item={item}
-                horizontalPadding={insets.left + scaleSize(80)}
-              />
+              <TVSimilarItems item={item} horizontalPadding={sidePadding} />
             )}
           </View>
         </ScrollView>

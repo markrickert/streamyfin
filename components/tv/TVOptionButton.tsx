@@ -4,7 +4,7 @@ import { Animated, Pressable, View, type ViewInstance } from "react-native";
 import { Text } from "@/components/common/Text";
 import {
   useScaledTVTypography,
-  useTVTextGrowth,
+  useScaleWithText,
 } from "@/constants/TVTypography";
 import { useTVModalOpener } from "@/hooks/useTVModalOpener";
 import { scaleSize } from "@/utils/scaleSize";
@@ -15,7 +15,7 @@ export interface TVOptionButtonProps {
   value: string;
   onPress: () => void;
   hasTVPreferredFocus?: boolean;
-  /** At the default text size: it grows with larger text. */
+  /** In 1080p points, like scaleSize(): it grows with larger text. */
   maxWidth?: number;
 }
 
@@ -25,8 +25,8 @@ export const TVOptionButton = React.forwardRef<
 >(({ label, value, onPress, hasTVPreferredFocus, ...props }, ref) => {
   const opener = useTVModalOpener({ onPress, ref, hasTVPreferredFocus });
   const typography = useScaledTVTypography();
-  const textGrowth = useTVTextGrowth();
-  const maxWidth = props.maxWidth && props.maxWidth * textGrowth;
+  const scaleWithText = useScaleWithText();
+  const maxWidth = props.maxWidth && scaleWithText(props.maxWidth);
   const { focused, handleFocus, handleBlur, animatedStyle } =
     useTVFocusAnimation({ scaleAmount: 1.02, duration: 120 });
 

@@ -14,7 +14,10 @@ import {
 import { Text } from "@/components/common/Text";
 import { TVCancelButton, TVOptionCard } from "@/components/tv";
 import { TVSheetTiming } from "@/constants/TVSheet";
-import { useScaledTVTypography } from "@/constants/TVTypography";
+import {
+  useScaledTVTypography,
+  useScaleWithText,
+} from "@/constants/TVTypography";
 import useRouter from "@/hooks/useAppRouter";
 import { tvSeriesSeasonModalAtom } from "@/utils/atoms/tvSeriesSeasonModal";
 import { requestTVFocus } from "@/utils/requestTVFocus";
@@ -25,6 +28,7 @@ import { createSubmission } from "@/utils/submission";
 // Expo Router turns everything under app/ into a route.
 export default function TVSeriesSeasonModalPage() {
   const typography = useScaledTVTypography();
+  const scaleWithText = useScaleWithText();
   const router = useRouter();
   const modalState = useAtomValue(tvSeriesSeasonModalAtom);
   const { t } = useTranslation();
@@ -145,8 +149,8 @@ export default function TVSeriesSeasonModalPage() {
                     selected={season.selected}
                     hasTVPreferredFocus={index === initialSelectedIndex}
                     onPress={() => handleSelect(season.value)}
-                    width={180}
-                    height={85}
+                    width={scaleWithText(180)}
+                    height={scaleWithText(85)}
                   />
                 ))}
               </ScrollView>

@@ -69,6 +69,7 @@ jest.mock("react-native/Libraries/Components/Pressable/Pressable", () => {
 // settings UI.
 jest.mock("@/constants/TVTypography", () => ({
   useScaledTVTypography: () => ({ callout: 20, body: 18, heading: 28 }),
+  useScaleWithText: () => (size: number) => size,
 }));
 jest.mock("@/utils/atoms/settings", () => ({
   useSettings: () => ({

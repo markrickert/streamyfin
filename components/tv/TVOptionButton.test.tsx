@@ -1,11 +1,13 @@
 import { render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
+import { scaleSize } from "@/utils/scaleSize";
 import { TVOptionButton } from "./TVOptionButton";
 
 let mockTextGrowth = 1;
 jest.mock("@/constants/TVTypography", () => ({
   useScaledTVTypography: () => ({ callout: 20 }),
-  useTVTextGrowth: () => mockTextGrowth,
+  useScaleWithText: () => (size: number) =>
+    jest.requireActual("@/utils/scaleSize").scaleSize(size) * mockTextGrowth,
 }));
 // The hook only drives the focus scale; its import drags in the provider graph.
 jest.mock("./hooks/useTVFocusAnimation", () => ({
@@ -34,7 +36,7 @@ test("the width limit grows with the text", async () => {
     />
   );
   const { rerender } = await render(button);
-  expect(maxWidth()).toBe(280);
+  expect(maxWidth()).toBeCloseTo(scaleSize(280));
 
   mockTextGrowth = 1.4;
   await rerender(
@@ -45,7 +47,7 @@ test("the width limit grows with the text", async () => {
       onPress={() => {}}
     />,
   );
-  expect(maxWidth()).toBeCloseTo(392);
+  expect(maxWidth()).toBeCloseTo(scaleSize(280) * 1.4);
 });
 
 test("a button without a limit keeps none", async () => {
